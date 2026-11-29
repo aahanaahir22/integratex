@@ -1,0 +1,28 @@
+{
+  "base40": {
+    "run_primary_key": [
+      {
+        "calls": 7200,
+        "ms": 419.148,
+        "query": "SELECT ix_runs.id AS ix_runs_id, ix_runs.tenant AS ix_runs_tenant, ix_runs.payment_id AS ix_runs_payment_id, ix_runs.plan_id AS ix_runs_plan_id, ix_runs.payload AS ix_runs_payload, ix_runs.connector_mode AS ix_runs_connector_mode, ix_runs.status AS ix_runs_status, ix_runs.step AS ix_runs_step, ix_runs.cycle AS ix_runs_cycle, ix_runs.created_at AS ix_runs_created_at, ix_runs.finished_at AS ix_runs_finished_at FROM ix_runs WHERE ix_runs.id = $1::VARCHAR"
+      }
+    ],
+    "attempt_primary_key": [
+      {
+        "calls": 3600,
+        "ms": 103.822,
+        "query": "SELECT ix_attempts.run_id AS ix_attempts_run_id, ix_attempts.step AS ix_attempts_step, ix_attempts.number AS ix_attempts_number, ix_attempts.cycle AS ix_attempts_cycle, ix_attempts.status AS ix_attempts_status, ix_attempts.detail AS ix_attempts_detail, ix_attempts.started_at AS ix_attempts_started_at, ix_attempts.finished_at AS ix_attempts_finished_at FROM ix_attempts WHERE ix_attempts.run_id = $1::VARCHAR AND ix_attempts.step = $2::VARCHAR AND ix_attempts.number = $3::INTEGER"
+      }
+    ]
+  },
+  "after40": {
+    "run_primary_key": [
+      {
+        "calls": 1800,
+        "ms": 56.249,
+        "query": "SELECT ix_runs.id AS ix_runs_id, ix_runs.tenant AS ix_runs_tenant, ix_runs.payment_id AS ix_runs_payment_id, ix_runs.plan_id AS ix_runs_plan_id, ix_runs.payload AS ix_runs_payload, ix_runs.connector_mode AS ix_runs_connector_mode, ix_runs.status AS ix_runs_status, ix_runs.step AS ix_runs_step, ix_runs.cycle AS ix_runs_cycle, ix_runs.created_at AS ix_runs_created_at, ix_runs.finished_at AS ix_runs_finished_at FROM ix_runs WHERE ix_runs.id = $1::VARCHAR"
+      }
+    ],
+    "attempt_primary_key": []
+  }
+}

@@ -1,5 +1,7 @@
 # IntegrateX measured results
 
+See the [scaling experiment](SCALING.md) for the later stepped load tests, matched change, and sustained result.
+
 All results on this page came from disposable local environments. The managed tests used FastAPI over loopback HTTP, PostgreSQL 17.6, Redis 7.0.15, a separate outbox dispatcher, and one Celery worker with four child processes. Python was 3.12.14 on Linux x86_64 with nine visible logical CPUs. Load-client, API, database, queue, and worker shared one host. Stripe events were signed test fixtures. HubSpot and Slack operations used deterministic stubs that persisted observed effects. There was no LLM or external provider latency in these runs.
 
 ## Results

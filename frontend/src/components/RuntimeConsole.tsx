@@ -20,6 +20,7 @@ interface Run {
 
 interface Receipt extends Run {
   version: string
+  queueDueAt: string | null
   operations: Operation[]
   order: { amountMinor: number; currency: string } | null
   approval: {
@@ -27,7 +28,7 @@ interface Receipt extends Run {
     change: { recordId: string; field: string; before: string | null; after: string }
   } | null
   attempts: { step: string; number: number; status: string; detail: string; startedAt: string; finishedAt: string | null }[]
-  events: { kind: string; at: string; step?: string }[]
+  events: { kind: string; at: string; step?: string; reason?: string }[]
 }
 
 interface Compiled {
@@ -143,6 +144,12 @@ export function RuntimeConsole() {
   const operations = compiled?.operations ?? receipt?.operations ?? []
   const activeReceipt = receipt?.id === selected ? receipt : null
   const change = activeReceipt?.approval?.change
+  const recentEvents = activeReceipt?.events.slice().reverse()
+  const lastSuccess = recentEvents?.find((event) => event.kind === 'step_succeeded')
+  const lastIssue = recentEvents?.find((event) => event.kind === 'retry_scheduled' || event.kind === 'step_stopped')
+  const queueSeconds = activeReceipt?.queueDueAt
+    ? Math.round((Date.now() - Date.parse(activeReceipt.queueDueAt)) / 1000)
+    : null
 
   return (
     <main className="runtime-console">
@@ -214,6 +221,7 @@ export function RuntimeConsole() {
               <select aria-label="Test fault" value={fixture} onChange={(event) => setFixture(event.target.value)}>
                 <option value="">Choose a test fault</option>
                 <option value="rate-limit">Provider rate limit</option>
+              <option value="rate-limit-persistent">Rate limit until replay</option>
                 <option value="timeout">Timeout after CRM write</option>
                 <option value="permanent">Permanent failure</option>
               </select>
@@ -229,6 +237,12 @@ export function RuntimeConsole() {
             <p role="status">Workflow status: {statusLabel(activeReceipt.status)}</p>
             <dl>
               <dt>Run</dt><dd><code>{activeReceipt.id}</code></dd>
+              <dt>Last successful step</dt><dd>{lastSuccess?.step ?? 'None recorded'}</dd>
+              <dt>Latest retry or stop reason</dt><dd>{lastIssue?.reason ? statusLabel(lastIssue.reason) : 'None recorded'}</dd>
+              <dt>Queue wait</dt><dd>{queueSeconds === null ? 'No active queue entry' :
+                queueSeconds < 0 ? `Eligible in ${-queueSeconds} s` : `${queueSeconds} s since eligible`}</dd>
+              <dt>Human action</dt><dd>{activeReceipt.approval?.status === 'pending' ? 'Approval required' :
+                activeReceipt.status === 'review' ? 'Review provider outcome' : 'None required'}</dd>
               <dt>Version</dt><dd>{activeReceipt.version}</dd>
               <dt>Connectors</dt><dd>{activeReceipt.connectorMode === 'stub' ? 'Controlled test stubs' : 'Provider test accounts'}</dd>
               <dt>Order</dt><dd>{activeReceipt.order ? `${activeReceipt.order.amountMinor} minor units · ${activeReceipt.order.currency.toUpperCase()}` : 'Pending'}</dd>

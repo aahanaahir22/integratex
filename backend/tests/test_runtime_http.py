@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 from app.database import SessionLocal
 from app.runtime_compiler import FLAGSHIP
 from app.runtime_config import settings
-from app.runtime_models import Delivery, Order, Outbox, Run, StubEffect
+from app.runtime_models import Approval, Delivery, Order, Outbox, Run, StubEffect
 from scripts.local_fixture import signed, token
 
 pytestmark = pytest.mark.skipif(os.getenv("IX_INTEGRATION") != "1", reason="requires an isolated managed runtime")
@@ -87,6 +87,8 @@ def test_concurrent_event_and_payment_deduplication(client):
     with SessionLocal() as db:
         assert db.scalar(select(func.count()).select_from(Delivery).where(Delivery.run_id == run_id)) == 2
         assert db.scalar(select(func.count()).select_from(Order).where(Order.run_id == run_id)) == 1
+        assert db.scalar(select(func.count()).select_from(Run).where(
+            Run.tenant == settings().stripe_tenant, Run.payment_id == f"pi_{name}")) == 1
     assert applied(run_id) == set()
 
 
@@ -117,6 +119,8 @@ def test_rejection_and_tenant_isolation(client):
         assert client.get(BASE + endpoint, headers=other).status_code == 404
     assert decide(client, run_id, "approved", other).status_code == 404
     assert client.get(f"{BASE}/runs", headers=other).json() == []
+    with SessionLocal() as db:
+        assert db.get(Approval, run_id).status == "pending"
     assert client.get(f"{BASE}/runs", headers={"X-Demo-Role": "admin"}).status_code == 401
     assert decide(client, run_id, "rejected").status_code == 200
     assert decide(client, run_id, "approved").status_code == 409
@@ -155,6 +159,28 @@ def test_connector_failures(client, fault, state, expected):
         assert len([attempt for attempt in retried["attempts"] if attempt["step"] == "order"]) == 1
 
 
+def test_retry_exhaustion_and_safe_replay_after_provider_recovers(client):
+    run_id = create(client)
+    waiting(client, run_id)
+    assert client.post(f"{BASE}/runs/{run_id}/fault/rate-limit-persistent", headers=auth()).status_code == 200
+    assert decide(client, run_id, "approved").status_code == 200
+    halted = waiting(client, run_id, "failed")
+    attempts = [a for a in halted["attempts"] if a["step"] == "crm"]
+    assert [(a["status"], a["detail"]) for a in attempts] == [
+        ("retry", "rate_limited"), ("retry", "rate_limited"), ("failed", "rate_limited"),
+    ]
+    assert halted["queueDueAt"] is None
+    assert applied(run_id) == set()
+    assert client.post(f"{BASE}/runs/{run_id}/replay", headers=auth()).status_code == 200
+    completed = waiting(client, run_id, "completed")
+    assert [(a["step"], a["number"]) for a in completed["attempts"] if a["status"] == "succeeded"] == [
+        ("order", 1), ("propose", 1), ("crm", 4), ("slack", 1),
+    ]
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(Order).where(Order.run_id == run_id)) == 1
+    assert applied(run_id) == {"crm", "slack"}
+
+
 def test_durable_intake_during_broker_interruption(client):
     redis = Redis.from_url(settings().redis_url)
     redis.execute_command("CLIENT", "PAUSE", 2600, "ALL")
@@ -182,11 +208,20 @@ def test_compiler_permissions_and_preview(client):
 
 
 @pytest.mark.skipif(os.getenv("IX_CRASH_WORKER") != "1", reason="requires the crash fixture worker")
-def test_worker_loss_recovers_an_interrupted_external_write(client):
-    run_id = create(client)
+@pytest.mark.parametrize(("prefix", "status", "effects"), [
+    ("crash_after_", "completed", {"crm", "slack"}),
+    ("crash_before_", "review", set()),
+])
+def test_worker_loss_recovers_or_pauses_an_interrupted_external_write(client, prefix, status, effects):
+    response = post(client, prefix + uuid4().hex)
+    assert response.status_code == 202
+    run_id = response.json()["runId"]
     waiting(client, run_id)
     assert decide(client, run_id, "approved").status_code == 200
-    result = waiting(client, run_id, "completed", timeout=55)
+    result = waiting(client, run_id, status, timeout=55)
     assert any(event["kind"] == "interrupted_attempt" and event["step"] == "crm" for event in result["events"])
     assert len([attempt for attempt in result["attempts"] if attempt["step"] == "crm"]) == 1
-    assert applied(run_id) == {"crm", "slack"}
+    assert applied(run_id) == effects
+    if status == "review":
+        assert result["attempts"][-1]["detail"] == "provider_outcome_unverified"
+        assert client.post(f"{BASE}/runs/{run_id}/replay", headers=auth()).status_code == 409

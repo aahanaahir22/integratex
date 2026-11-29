@@ -7,7 +7,7 @@
 [![Pages](https://github.com/aahanaahir22/integratex/actions/workflows/pages.yml/badge.svg)](https://github.com/aahanaahir22/integratex/actions/workflows/pages.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-76e6c5.svg)](LICENSE)
 
-[Public simulation](https://aahanaahir22.github.io/integratex/) · [Run the managed runtime](docs/MANAGED_RUNTIME.md) · [Benchmarks](docs/BENCHMARKS.md) · [Verification receipt](docs/VERIFY_WORKFLOW.md) · [90-second recruiter walkthrough](docs/RECRUITER_DEMO.md)
+[Public simulation](https://aahanaahir22.github.io/integratex/) · [Run the managed runtime](docs/MANAGED_RUNTIME.md) · [Scaling experiment](docs/SCALING.md) · [Case study](docs/CASE_STUDY.md) · [Benchmarks](docs/BENCHMARKS.md) · [Verification receipt](docs/VERIFY_WORKFLOW.md) · [90-second recruiter walkthrough](docs/RECRUITER_DEMO.md)
 
 IntegrateX demonstrates how to handle a payment integration when webhooks repeat, a provider returns a rate limit, or a worker is interrupted. The animated Data Factory explains the steps. The authenticated runtime executes one Stripe test workflow and shows what actually happened.
 

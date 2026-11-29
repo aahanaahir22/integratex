@@ -89,7 +89,7 @@ def run_dispatcher() -> None:
             time.sleep(0.1)
 
 
-def claim(session: Session, run_id: str) -> tuple[str, int, bool] | None:
+def claim(session: Session, run_id: str) -> tuple[Run, Attempt, bool] | None:
     run = session.get(Run, run_id)
     item = session.get(Outbox, run_id)
     if run is None or item is None or run.status in SUSPENDED or item.due_at > now():
@@ -99,12 +99,13 @@ def claim(session: Session, run_id: str) -> tuple[str, int, bool] | None:
     ).order_by(Attempt.number.desc()).limit(1))
     if previous and previous.status == "started":
         record(session, run.id, "interrupted_attempt", step=run.step, attempt=previous.number)
-        return run.step, previous.number, True
+        return run, previous, True
     number = previous.number + 1 if previous else 1
-    session.add(Attempt(run_id=run_id, step=run.step, number=number, cycle=run.cycle, status="started"))
+    attempt = Attempt(run_id=run_id, step=run.step, number=number, cycle=run.cycle, status="started")
+    session.add(attempt)
     run.status = "running"
     record(session, run_id, "step_started", step=run.step, attempt=number)
-    return run.step, number, False
+    return run, attempt, False
 
 
 def next_step(session: Session, run: Run) -> str | None:
@@ -150,9 +151,10 @@ def perform(session: Session, run: Run, step: str, number: int, interrupted: boo
         reconcile(run, step, change)
 
 
-def process(session: Session, run_id: str, step: str, number: int, interrupted: bool) -> bool:
-    run = session.get(Run, run_id)
-    attempt = session.get(Attempt, (run_id, step, number))
+def process(session: Session, run: Run, attempt: Attempt, interrupted: bool) -> bool:
+    # The session keeps these records after the claim commit. The run's advisory lock
+    # serializes worker mutations until the effect and its outcome have been recorded.
+    run_id, step, number = run.id, attempt.step, attempt.number
     try:
         perform(session, run, step, number, interrupted)
     except ConnectorFailure as exc:
@@ -203,7 +205,7 @@ def execute_run(run_id: str) -> None:
                     if claimed is None:
                         break
                     with session.begin():
-                        more = process(session, run_id, *claimed)
+                        more = process(session, *claimed)
                     if not more:
                         break
         finally:
