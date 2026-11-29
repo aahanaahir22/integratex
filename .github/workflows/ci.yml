@@ -57,11 +57,11 @@ jobs:
           POSTGRES_USER: ix_ci
           POSTGRES_PASSWORD: ix_ci
         ports: ['5432:5432']
-        options: --health-cmd 'pg_isready -U ix_ci' --health-interval 3s --health-timeout 3s --health-retries 10
+        options: --health-cmd "pg_isready -U ix_ci" --health-interval 3s --health-timeout 3s --health-retries 10
       redis:
         image: redis:7
         ports: ['6379:6379']
-        options: --health-cmd 'redis-cli ping' --health-interval 3s --health-timeout 3s --health-retries 10
+        options: --health-cmd "redis-cli ping" --health-interval 3s --health-timeout 3s --health-retries 10
     defaults:
       run:
         working-directory: backend
@@ -103,4 +103,5 @@ jobs:
           worker=$!
           IX_CRASH_WORKER=1 python -m pytest -q tests/test_runtime_http.py -k worker_loss
       - if: failure()
-        run: cat /tmp/ix-ci/*.log
+        working-directory: .
+        run: if [ -d /tmp/ix-ci ]; then cat /tmp/ix-ci/*.log; fi
