@@ -1,0 +1,50 @@
+name: Verify an IntegrateX workflow
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - 'docker-compose.yml'
+      - '.github/workflows/workflow-receipt.yml'
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - 'docker-compose.yml'
+      - '.github/workflows/workflow-receipt.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  signed-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      INTEGRATEX_MODE: local
+      IX_CONNECTOR_MODE: stub
+      IX_STRIPE_TENANT: ix_receipt_ci
+      IX_TOKEN_ISSUER: ix-receipt-ci
+      IX_TOKEN_AUDIENCE: ix-receipt-ci
+      VITE_RUNTIME_FAULTS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify signed intake, approval, replay and persisted result
+        shell: bash
+        run: |
+          export IX_LOCAL_SIGNING_KEY="$(openssl rand -hex 32)"
+          export IX_STRIPE_WEBHOOK_SECRET="whsec_$(openssl rand -hex 32)"
+          compose=(docker compose --project-name "ix-receipt-${GITHUB_RUN_ID}" --env-file /dev/null)
+          trap 'status=$?; if (( status )); then "${compose[@]}" logs --tail=60 || true; fi; "${compose[@]}" down --volumes' EXIT
+          "${compose[@]}" up --build -d --wait --wait-timeout 120 backend worker dispatcher
+          "${compose[@]}" exec -T backend python -m scripts.verify_workflow | tee /tmp/ix-workflow-receipt.json
+          {
+            echo '## IntegrateX verification receipt'
+            echo 'This run used a signed Stripe-format fixture and stored connector effects from controlled stubs.'
+            echo '~~~json'
+            cat /tmp/ix-workflow-receipt.json
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
