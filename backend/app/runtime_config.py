@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from .database import engine
+
 
 class RuntimeSettings(BaseModel):
     mode: Literal["demo", "local", "staging"]
@@ -26,7 +28,7 @@ class RuntimeSettings(BaseModel):
     def check(self) -> None:
         if self.mode == "demo":
             return
-        if not os.getenv("DATABASE_URL", "").startswith("postgresql"):
+        if engine.dialect.name != "postgresql":
             raise RuntimeError("Managed workflow mode requires PostgreSQL")
         if not all((self.stripe_secret, self.stripe_tenant, self.issuer, self.audience)):
             raise RuntimeError("Configure the Stripe endpoint and token issuer/audience")
