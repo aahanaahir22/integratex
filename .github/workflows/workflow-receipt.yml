@@ -7,12 +7,16 @@ on:
       - 'backend/**'
       - 'frontend/**'
       - 'docker-compose.yml'
+      - 'docker-compose.staging.yml'
+      - 'infra/staging/**'
       - '.github/workflows/workflow-receipt.yml'
   pull_request:
     paths:
       - 'backend/**'
       - 'frontend/**'
       - 'docker-compose.yml'
+      - 'docker-compose.staging.yml'
+      - 'infra/staging/**'
       - '.github/workflows/workflow-receipt.yml'
   workflow_dispatch:
 
@@ -48,3 +52,22 @@ jobs:
             cat /tmp/ix-workflow-receipt.json
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  staging-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      IX_CONNECTOR_MODE: stub
+      IX_STAGING_HOST: localhost
+      IX_STRIPE_TENANT: ix_staging_ci
+      IX_TOKEN_ISSUER: https://oidc.invalid/
+      IX_TOKEN_AUDIENCE: ix-staging-ci
+      IX_JWKS_URL: https://oidc.invalid/jwks.json
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify staging Compose, HTTPS ingress and restart
+        shell: bash
+        run: |
+          export IX_STRIPE_WEBHOOK_SECRET="whsec_$(openssl rand -hex 32)"
+          export IX_STAGING_DB_PASSWORD="$(openssl rand -hex 32)"
+          bash infra/staging/smoke-fixture.sh

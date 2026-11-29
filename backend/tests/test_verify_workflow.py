@@ -1,0 +1,52 @@
+from types import SimpleNamespace
+
+import pytest
+
+from scripts import verify_workflow
+
+
+@pytest.mark.parametrize(("before_approval", "value", "notifications", "passes"), [
+    (True, "old", 0, True),
+    (True, "new", 0, False),
+    (True, "old", 1, False),
+    (False, "new", 1, True),
+    (False, "old", 1, False),
+    (False, "new", 0, False),
+    (False, "new", 2, False),
+])
+def test_provider_receipt_read_back(monkeypatch, before_approval, value, notifications, passes):
+    result = {
+        "id": "fixture-run",
+        "createdAt": "2026-01-01T00:00:00Z",
+        "approval": {"change": {"recordId": "test-contact", "field": "test_field", "before": "old", "after": "new"}},
+    }
+    cfg = SimpleNamespace(
+        hubspot_test_contact="test-contact", hubspot_payment_property="test_field",
+        hubspot_token="fixture", slack_token="fixture", slack_test_channel="test-channel",
+    )
+
+    def read_back(method, url, token, *, params):
+        assert method == "GET"
+        if url.startswith("https://api.hubapi.com/"):
+            assert url.endswith("/test-contact")
+            assert params == {"properties": "test_field"}
+            return {"properties": {"test_field": value}}
+        assert url == "https://slack.com/api/conversations.history"
+        assert params["channel"] == "test-channel"
+        unrelated = {"text": "Another test run"}
+        matching = {"text": "IntegrateX test order recorded. Run fixture-run."}
+        return {"ok": True, "messages": [unrelated] + [matching] * notifications}
+
+    monkeypatch.setattr(verify_workflow, "settings", lambda: cfg)
+    monkeypatch.setattr(verify_workflow, "request", read_back)
+    if passes:
+        verify_workflow.verify_provider_effects(result, before_approval=before_approval)
+    else:
+        with pytest.raises(RuntimeError, match="test property value|matching Slack notifications"):
+            verify_workflow.verify_provider_effects(result, before_approval=before_approval)
+
+
+def test_staging_provider_verifier_requires_operator_token(monkeypatch):
+    monkeypatch.setattr(verify_workflow, "settings", lambda: SimpleNamespace(mode="staging", connector_mode="provider"))
+    with pytest.raises(RuntimeError, match="standard input"):
+        verify_workflow.verify("run_" + "0" * 32, 8000)

@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Run at the repository root in a disposable CI environment.
+set -euo pipefail
+
+compose=(docker compose --project-name "ix-stage-fixture-${GITHUB_RUN_ID:?run in a disposable CI job}" --env-file /dev/null
+  -f docker-compose.yml -f docker-compose.staging.yml)
+scratch="$(mktemp -d)"
+cleanup() {
+  local status=$?
+  if (( status )); then
+    "${compose[@]}" ps -a || true
+    "${compose[@]}" logs --tail=50 || true
+  fi
+  "${compose[@]}" down --volumes || true
+  rm -rf "$scratch"
+}
+trap cleanup EXIT
+
+"${compose[@]}" config --quiet
+"${compose[@]}" up --build -d --wait --wait-timeout 120 backend worker dispatcher frontend stripe-ingress
+"${compose[@]}" exec -T backend alembic check
+
+for attempt in {1..20}; do
+  if "${compose[@]}" exec -T stripe-ingress cat /data/caddy/pki/authorities/local/root.crt > "$scratch/ca.pem" 2>/dev/null; then
+    break
+  fi
+  sleep 1
+done
+edge=(curl --silent --show-error --max-time 10 --cacert "$scratch/ca.pem")
+private=(curl --silent --show-error --max-time 10)
+webhook=https://localhost/api/runtime/webhooks/stripe
+api=http://127.0.0.1:8000/api/runtime
+
+expect_http() {
+  local expected="$1" actual
+  shift
+  actual=$("$@" --output "$scratch/body.json" --write-out '%{http_code}')
+  if [[ "$actual" != "$expected" ]]; then
+    printf 'Expected HTTP %s, got %s\n' "$expected" "$actual" >&2
+    return 1
+  fi
+}
+
+wait_ready() {
+  curl --fail --silent --retry 20 --retry-connrefused --retry-delay 1     --max-time 5 http://127.0.0.1:8000/ready >/dev/null
+}
+
+submit_fixture() {
+  local expected="$1" payment="$2" signature
+  # Use the existing local-only signing helper with a disposable CI secret.
+  "${compose[@]}" exec -T -e INTEGRATEX_MODE=local backend python - "$payment" > "$scratch/fixture" <<'PY'
+import sys
+from scripts.local_fixture import signed
+
+delivery = signed(sys.argv[1])
+print(delivery["headers"]["Stripe-Signature"])
+print(delivery["content"].decode())
+PY
+  { IFS= read -r signature; cat; } < "$scratch/fixture" > "$scratch/payload-with-newline"
+  # The signed payload has no final newline.
+  head -c -1 "$scratch/payload-with-newline" > "$scratch/payload"
+  expect_http "$expected" "${edge[@]}" --header "Stripe-Signature: $signature" \
+    --header 'Content-Type: application/json' --data-binary "@$scratch/payload" "$webhook"
+}
+
+wait_for_approval() {
+  local run_id="$1" state
+  [[ "$run_id" =~ ^run_[0-9a-f]{32}$ ]]
+  for attempt in {1..40}; do
+    state=$("${compose[@]}" exec -T postgres psql -U integratex -d integratex -Atc \
+      "SELECT r.status || ':' || a.status || ':' ||
+       (SELECT count(*) FROM ix_orders WHERE run_id = r.id) || ':' ||
+       (SELECT count(*) FROM ix_stub_effects WHERE run_id = r.id)
+       FROM ix_runs r JOIN ix_approvals a ON a.run_id = r.id WHERE r.id = '$run_id'")
+    if [[ "$state" == "waiting_approval:pending:1:0" ]]; then
+      return 0
+    fi
+    sleep 1
+  done
+  printf 'Workflow did not persist one order and a pending approval before effects\n' >&2
+  return 1
+}
+
+wait_ready
+expect_http 400 "${edge[@]}" --header 'Stripe-Signature: invalid' --data-binary '{}' "$webhook"
+expect_http 404 "${edge[@]}" 'https://localhost/ready'
+expect_http 404 "${edge[@]}" 'https://localhost/api/runtime/operations'
+expect_http 404 "${edge[@]}" 'https://localhost/?runtime'
+submit_fixture 202 staging_first
+first_run=$(jq -er 'select(.status == "accepted").runId' "$scratch/body.json")
+expect_http 404 "${edge[@]}" "https://localhost/api/runtime/runs/$first_run"
+expect_http 404 "${edge[@]}" -X POST "https://localhost/api/runtime/runs/$first_run/decision/approved"
+expect_http 401 "${private[@]}" "$api/runs/$first_run"
+expect_http 401 "${private[@]}" -X POST "$api/runs/$first_run/decision/approved"
+wait_for_approval "$first_run"
+
+"${compose[@]}" restart backend worker dispatcher
+wait_ready
+submit_fixture 200 staging_first
+jq -e --arg run "$first_run" '. == {status: "duplicate", runId: $run}' "$scratch/body.json" >/dev/null
+wait_for_approval "$first_run"
+submit_fixture 202 staging_second
+second_run=$(jq -er 'select(.status == "accepted").runId' "$scratch/body.json")
+[[ "$first_run" != "$second_run" ]]
+wait_for_approval "$second_run"
+
+# This confirms run-level correlation without copying the logs or public payloads into the summary.
+"${compose[@]}" logs --no-color backend worker > "$scratch/runtime.log"
+grep -Fq "stripe_intake run_id=$first_run status=accepted" "$scratch/runtime.log"
+grep -Fq "workflow_event run_id=$second_run kind=step_succeeded step=order" "$scratch/runtime.log"
+
+cat >> "${GITHUB_STEP_SUMMARY}" <<'SUMMARY'
+## Staging profile verification on a disposable runner
+
+- PostgreSQL migrations and worker / dispatcher readiness passed.
+- The HTTPS edge accepted signed fixture traffic and rejected an invalid signature. The test trusted Caddy's runner-local CA.
+- The public edge hid receipts, approval, operations, and the console. The private API rejected unauthenticated receipt and approval requests.
+- A pending run retained one order and zero connector effects across restart. Replaying the signed fixture returned the original run. A new run reached approval after restart.
+- Intake and worker logs were correlated by run ID.
+
+This run used Stripe-format signed fixtures and controlled connector stubs. It verified the staging configuration on a temporary runner.
+SUMMARY

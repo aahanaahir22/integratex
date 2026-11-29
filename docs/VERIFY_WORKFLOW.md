@@ -12,6 +12,8 @@ docker compose exec -T backend python -m scripts.verify_workflow
 
 The receipt labels the signed fixture and stored stub effects.
 
+For a persistent HTTPS staging host, see the [staging runbook](STAGING.md).
+
 ## Verify an actual sandbox event and provider effects
 
 This uses the same local stack with Stripe CLI forwarding and dedicated HubSpot and Slack test resources. Keep the API and console bound to loopback as shown in the repository's Compose file.
