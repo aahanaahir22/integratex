@@ -1,58 +1,98 @@
+x-runtime-env: &runtime-env
+  DATABASE_URL: postgresql+psycopg://integratex:integratex@postgres:5432/integratex
+  REDIS_URL: redis://redis:6379/0
+  INTEGRATEX_MODE: ${INTEGRATEX_MODE:-local}
+  IX_STRIPE_TENANT: ${IX_STRIPE_TENANT:-integratex-local}
+  IX_STRIPE_WEBHOOK_SECRET: ${IX_STRIPE_WEBHOOK_SECRET:?set local Stripe signing secret in .env}
+  IX_TOKEN_ISSUER: ${IX_TOKEN_ISSUER:-integratex-local}
+  IX_TOKEN_AUDIENCE: ${IX_TOKEN_AUDIENCE:-integratex-local}
+  IX_LOCAL_SIGNING_KEY: ${IX_LOCAL_SIGNING_KEY:-}
+  IX_JWKS_URL: ${IX_JWKS_URL:-}
+  IX_CONNECTOR_MODE: ${IX_CONNECTOR_MODE:-stub}
+  IX_HUBSPOT_TOKEN: ${IX_HUBSPOT_TOKEN:-}
+  IX_HUBSPOT_TEST_CONTACT: ${IX_HUBSPOT_TEST_CONTACT:-}
+  IX_HUBSPOT_PAYMENT_PROPERTY: ${IX_HUBSPOT_PAYMENT_PROPERTY:-}
+  IX_SLACK_TOKEN: ${IX_SLACK_TOKEN:-}
+  IX_SLACK_TEST_CHANNEL: ${IX_SLACK_TEST_CHANNEL:-}
+
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:17-alpine
     environment:
       POSTGRES_DB: integratex
       POSTGRES_USER: integratex
       POSTGRES_PASSWORD: integratex
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U integratex"]
-      interval: 5s
+      interval: 3s
       timeout: 3s
-      retries: 10
+      retries: 15
     volumes:
       - integratex-postgres:/var/lib/postgresql/data
-
   redis:
     image: redis:7-alpine
     command: redis-server --appendonly yes
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
+      interval: 3s
       timeout: 3s
-      retries: 10
-
+      retries: 15
+    volumes:
+      - integratex-redis:/data
+  migrate:
+    build: ./backend
+    command: alembic upgrade head
+    environment: *runtime-env
+    depends_on:
+      postgres:
+        condition: service_healthy
   backend:
     build: ./backend
-    environment:
-      DATABASE_URL: postgresql+psycopg://integratex:integratex@postgres:5432/integratex
-      REDIS_URL: redis://redis:6379/0
+    environment: *runtime-env
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
+    mem_limit: 768m
+    cpus: 1
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
-
+  dispatcher:
+    build: ./backend
+    command: python -m app.runtime_worker
+    environment: *runtime-env
+    restart: on-failure
+    mem_limit: 256m
+    cpus: 0.5
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
   worker:
     build: ./backend
-    command: celery -A app.celery_app.celery_app worker --loglevel=INFO --concurrency=2
-    environment:
-      DATABASE_URL: postgresql+psycopg://integratex:integratex@postgres:5432/integratex
-      REDIS_URL: redis://redis:6379/0
+    command: celery -A app.celery_app.celery_app worker --loglevel=INFO --concurrency=4
+    environment: *runtime-env
+    restart: on-failure
+    mem_limit: 768m
+    cpus: 2
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
-
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        VITE_RUNTIME_UI: "true"
+        VITE_RUNTIME_FAULTS: ${VITE_RUNTIME_FAULTS:-false}
     ports:
-      - "5173:80"
+      - "127.0.0.1:5173:80"
     depends_on:
       - backend
 
 volumes:
   integratex-postgres:
+  integratex-redis:

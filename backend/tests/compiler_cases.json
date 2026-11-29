@@ -1,0 +1,194 @@
+[
+  {
+    "id": "flagship",
+    "prompt": "When Stripe payment succeeds, save the order in PostgreSQL, update the existing HubSpot contact after approval, and notify the sales team in Slack.",
+    "outcome": "supported",
+    "operations": [
+      "verify",
+      "normalize",
+      "order",
+      "propose",
+      "crm",
+      "slack"
+    ],
+    "evidence": {
+      "verify": "https://docs.stripe.com/webhooks/signature",
+      "normalize": "https://docs.stripe.com/api/payment_intents/object",
+      "order": "https://www.postgresql.org/docs/17/sql-insert.html",
+      "propose": "https://developers.hubspot.com/docs/api-reference/crm-contacts-v3/guide",
+      "crm": "https://developers.hubspot.com/docs/api-reference/crm-contacts-v3/guide",
+      "slack": "https://docs.slack.dev/reference/methods/chat.postMessage/"
+    }
+  },
+  {
+    "id": "order",
+    "prompt": "When a Stripe test payment succeeds, store the order in PostgreSQL.",
+    "outcome": "supported",
+    "operations": [
+      "verify",
+      "normalize",
+      "order"
+    ],
+    "evidence": {
+      "verify": "https://docs.stripe.com/webhooks/signature",
+      "normalize": "https://docs.stripe.com/api/payment_intents/object",
+      "order": "https://www.postgresql.org/docs/17/sql-insert.html"
+    }
+  },
+  {
+    "id": "order-variant",
+    "prompt": "After the Stripe payment is successful, then insert an order into PostgreSQL.",
+    "outcome": "supported",
+    "operations": [
+      "verify",
+      "normalize",
+      "order"
+    ],
+    "evidence": {
+      "verify": "https://docs.stripe.com/webhooks/signature",
+      "normalize": "https://docs.stripe.com/api/payment_intents/object",
+      "order": "https://www.postgresql.org/docs/17/sql-insert.html"
+    }
+  },
+  {
+    "id": "order-notification",
+    "prompt": "On Stripe payment succeeds, record an order and post a message in Slack.",
+    "outcome": "supported",
+    "operations": [
+      "verify",
+      "normalize",
+      "order",
+      "slack"
+    ],
+    "evidence": {
+      "verify": "https://docs.stripe.com/webhooks/signature",
+      "normalize": "https://docs.stripe.com/api/payment_intents/object",
+      "order": "https://www.postgresql.org/docs/17/sql-insert.html",
+      "slack": "https://docs.slack.dev/reference/methods/chat.postMessage/"
+    }
+  },
+  {
+    "id": "order-approval",
+    "prompt": "When the Stripe payment has succeeded, create an order, then change an existing HubSpot contact with human approval.",
+    "outcome": "supported",
+    "operations": [
+      "verify",
+      "normalize",
+      "order",
+      "propose",
+      "crm"
+    ],
+    "evidence": {
+      "verify": "https://docs.stripe.com/webhooks/signature",
+      "normalize": "https://docs.stripe.com/api/payment_intents/object",
+      "order": "https://www.postgresql.org/docs/17/sql-insert.html",
+      "propose": "https://developers.hubspot.com/docs/api-reference/crm-contacts-v3/guide",
+      "crm": "https://developers.hubspot.com/docs/api-reference/crm-contacts-v3/guide"
+    }
+  },
+  {
+    "id": "different-wording",
+    "prompt": "After Stripe payment succeeds, write the purchase order to PostgreSQL; edit the existing HubSpot contact.",
+    "outcome": "supported",
+    "operations": [
+      "verify",
+      "normalize",
+      "order",
+      "propose",
+      "crm"
+    ],
+    "evidence": {
+      "verify": "https://docs.stripe.com/webhooks/signature",
+      "normalize": "https://docs.stripe.com/api/payment_intents/object",
+      "order": "https://www.postgresql.org/docs/17/sql-insert.html",
+      "propose": "https://developers.hubspot.com/docs/api-reference/crm-contacts-v3/guide",
+      "crm": "https://developers.hubspot.com/docs/api-reference/crm-contacts-v3/guide"
+    }
+  },
+  {
+    "id": "approved-canonical",
+    "prompt": "When Stripe payment succeeds, save the order, require human approval and upsert the HubSpot contact.",
+    "outcome": "supported",
+    "operations": [
+      "verify",
+      "normalize",
+      "order",
+      "propose",
+      "crm"
+    ],
+    "evidence": {
+      "verify": "https://docs.stripe.com/webhooks/signature",
+      "normalize": "https://docs.stripe.com/api/payment_intents/object",
+      "order": "https://www.postgresql.org/docs/17/sql-insert.html",
+      "propose": "https://developers.hubspot.com/docs/api-reference/crm-contacts-v3/guide",
+      "crm": "https://developers.hubspot.com/docs/api-reference/crm-contacts-v3/guide"
+    }
+  },
+  {
+    "id": "verify-and-notify",
+    "prompt": "When Stripe payment succeeds, verify the webhook signature, persist the order, and alert the team on Slack.",
+    "outcome": "supported",
+    "operations": [
+      "verify",
+      "normalize",
+      "order",
+      "slack"
+    ],
+    "evidence": {
+      "verify": "https://docs.stripe.com/webhooks/signature",
+      "normalize": "https://docs.stripe.com/api/payment_intents/object",
+      "order": "https://www.postgresql.org/docs/17/sql-insert.html",
+      "slack": "https://docs.slack.dev/reference/methods/chat.postMessage/"
+    }
+  },
+  {
+    "id": "missing-trigger",
+    "prompt": "Save the order in PostgreSQL and notify the sales team in Slack.",
+    "outcome": "clarification_required"
+  },
+  {
+    "id": "missing-operation",
+    "prompt": "When Stripe payment succeeds, process the records.",
+    "outcome": "clarification_required"
+  },
+  {
+    "id": "empty-goal",
+    "prompt": "Use Stripe and HubSpot together to improve the workflow.",
+    "outcome": "clarification_required"
+  },
+  {
+    "id": "unknown-trigger",
+    "prompt": "When the invoice is sent, write the order to PostgreSQL.",
+    "outcome": "clarification_required"
+  },
+  {
+    "id": "refund",
+    "prompt": "When Stripe payment succeeds, save the order and refund the payment.",
+    "outcome": "unsupported"
+  },
+  {
+    "id": "negative-command",
+    "prompt": "When Stripe payment succeeds, save the order and do not update the HubSpot contact.",
+    "outcome": "unsupported"
+  },
+  {
+    "id": "unsupported-action",
+    "prompt": "When Stripe payment succeeds, store the order and rebuild the index.",
+    "outcome": "unsupported"
+  },
+  {
+    "id": "unknown-provider",
+    "prompt": "When Stripe payment succeeds, record the order and send it to Salesforce.",
+    "outcome": "unsupported"
+  },
+  {
+    "id": "unbound-contact",
+    "prompt": "When Stripe payment succeeds, save an order, then update the HubSpot contact Alice.",
+    "outcome": "unsupported"
+  },
+  {
+    "id": "unsupported-routing",
+    "prompt": "When Stripe payment succeeds, save an order and notify Slack if the total is over 500.",
+    "outcome": "unsupported"
+  }
+]

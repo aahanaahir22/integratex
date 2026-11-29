@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { FactoryExperience } from './components/FactoryExperience'
 import { Intro } from './components/Intro'
+import { RuntimeConsole } from './components/RuntimeConsole'
 
-function App() {
+function PublicDemo() {
   const [entered, setEntered] = useState(false)
   const [apiOnline, setApiOnline] = useState(false)
 
   useEffect(() => {
     document.documentElement.dataset.theme = 'factory'
+    if (import.meta.env.VITE_RUNTIME_UI === 'true') return
     fetch('/health').then((response) => setApiOnline(response.ok)).catch(() => setApiOnline(false))
   }, [])
 
@@ -24,4 +26,7 @@ function App() {
   )
 }
 
-export default App
+export default function App() {
+  const runtime = import.meta.env.VITE_RUNTIME_UI === 'true' && new URLSearchParams(window.location.search).has('runtime')
+  return <MotionConfig reducedMotion="user">{runtime ? <RuntimeConsole /> : <PublicDemo />}</MotionConfig>
+}

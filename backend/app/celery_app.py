@@ -47,3 +47,10 @@ def execute_connector_step(self, connector: str, operation: str, payload: dict) 
         "idempotency_key": payload["idempotency_key"],
         "simulated": result.simulated,
     }
+
+celery_app.conf.update(
+    imports=("app.runtime_worker",),
+    worker_prefetch_multiplier=1,
+    broker_connection_timeout=2,
+    broker_transport_options={"socket_connect_timeout": 2, "socket_timeout": 2, "visibility_timeout": 60},
+)

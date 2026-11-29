@@ -119,7 +119,7 @@ export function FactoryExperience({ apiOnline }: { apiOnline: boolean }) {
     <div className="factory-experience">
       <header className="factory-cap">
         <button onClick={() => goTo('intake')} className="factory-logo"><Factory size={18} /><span>INTEGRATE<b>X</b></span></button>
-        <div className="factory-status"><i className={apiOnline ? 'live' : ''} /><span>{apiOnline ? 'BACKEND CONNECTED' : 'SAFE DEMO ENGINE'}</span></div>
+        <div className="factory-status"><i className={apiOnline ? 'live' : ''} /><span>{apiOnline ? 'BACKEND CONNECTED' : 'SIMULATED WORKFLOW'}</span></div>
         <a href="https://github.com/aahanaahir22/integratex" target="_blank" rel="noreferrer"><Github size={15} /> SOURCE <ArrowUpRight size={13} /></a>
       </header>
 

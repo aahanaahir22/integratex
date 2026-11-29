@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
@@ -15,11 +16,15 @@ from .database import AuditEvent, ExecutionRecord, WorkflowRecord, get_session, 
 from .execution import create_execution, run_failure_scenario
 from .models import Approval, CompileRequest, CompiledWorkflow, ExecutionRequest, ExecutionResponse, FailureRequest, FailureResult, Health
 from .provider import interpret_prompt
+from .runtime_api import dependency_status, router as runtime_router
+from .runtime_config import settings
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    init_db()
+    settings().check()
+    if settings().mode == "demo":
+        init_db()
     yield
 
 
@@ -40,6 +45,10 @@ app.add_middleware(
 
 @app.middleware("http")
 async def security_headers(request, call_next):
+    if settings().mode != "demo" and request.url.path.startswith("/api/v1/"):
+        return JSONResponse({"detail": "Demo endpoint is disabled"}, status_code=404)
+    if settings().mode == "demo" and request.url.path.startswith("/api/runtime/"):
+        return JSONResponse({"detail": "Managed runtime is disabled"}, status_code=404)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
@@ -59,7 +68,12 @@ def health() -> Health:
 
 
 @app.get("/ready", response_model=Health, tags=["system"])
-def ready() -> Health:
+def ready(session: Session = Depends(get_session)) -> Health:
+    if settings().mode != "demo":
+        try:
+            dependency_status(session)
+        except Exception:
+            raise HTTPException(503, "Runtime dependencies unavailable") from None
     return Health()
 
 
@@ -169,6 +183,9 @@ def reject(approval_id: str, session: Session = Depends(get_session), principal:
 
 @app.websocket("/ws/executions/{execution_id}")
 async def execution_stream(websocket: WebSocket, execution_id: str):
+    if settings().mode != "demo":
+        await websocket.close(code=1008)
+        return
     await websocket.accept()
     result = create_execution(execution_id)
     try:
@@ -179,3 +196,6 @@ async def execution_stream(websocket: WebSocket, execution_id: str):
         return
     finally:
         await websocket.close()
+
+
+app.include_router(runtime_router)
