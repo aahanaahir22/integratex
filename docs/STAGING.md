@@ -65,3 +65,5 @@ Keep the staging volumes and the pre-release PostgreSQL backup. Disable the stag
 ## Reproducible CI evidence
 
 The [verification workflow](https://github.com/aahanaahir22/integratex/actions/workflows/workflow-receipt.yml) renders and starts the staging Compose profile on a disposable runner. Its HTTPS smoke test uses signed Stripe-format fixtures, a local CA, and connector stubs. The separate local-mode job records the approval and both stub effects. Persistent hosting, the staging identity provider, Stripe delivery, and provider read-back have separate acceptance checks above.
+
+[Read the redacted verification report](STAGING_VERIFICATION.md).

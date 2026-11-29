@@ -106,8 +106,14 @@ wait_for_approval "$second_run"
 
 # This confirms run-level correlation without copying the logs or public payloads into the summary.
 "${compose[@]}" logs --no-color backend worker > "$scratch/runtime.log"
-grep -Fq "stripe_intake run_id=$first_run status=accepted" "$scratch/runtime.log"
-grep -Fq "workflow_event run_id=$second_run kind=step_succeeded step=order" "$scratch/runtime.log"
+if ! grep -Fq "stripe_intake run_id=$first_run status=accepted" "$scratch/runtime.log"; then
+  printf 'Missing API intake log for accepted fixture\n' >&2
+  exit 1
+fi
+if ! grep -Fq "workflow_event run_id=$second_run kind=step_succeeded step=order" "$scratch/runtime.log"; then
+  printf 'Missing worker order log for fixture after restart\n' >&2
+  exit 1
+fi
 
 cat >> "${GITHUB_STEP_SUMMARY}" <<'SUMMARY'
 ## Staging profile verification on a disposable runner

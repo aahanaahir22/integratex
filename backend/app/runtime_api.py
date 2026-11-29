@@ -25,7 +25,8 @@ from .runtime_models import Approval, Attempt, Delivery, Event, Order, Outbox, P
 from .runtime_worker import record, schedule, stop
 
 router = APIRouter(prefix="/api/runtime")
-logger = logging.getLogger(__name__)
+# Use the application server's configured handler for intake events at INFO level.
+logger = logging.getLogger("uvicorn.error").getChild(__name__)
 
 
 class Principal(BaseModel):
