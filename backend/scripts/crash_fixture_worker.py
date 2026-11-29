@@ -1,4 +1,4 @@
-"""Disposable Celery worker that loses a child after applying a CRM test write."""
+"""Disposable Celery worker that loses a child on either side of a CRM test write."""
 import os
 import signal
 
@@ -12,6 +12,8 @@ apply_effect = runtime_worker.apply_effect
 
 
 def apply_and_kill(run, step, change, attempt, fault):
+    if step == "crm" and run.payment_id.startswith("pi_crash_before_"):
+        os.kill(os.getpid(), signal.SIGKILL)
     apply_effect(run, step, change, attempt, fault)
     if step == "crm":
         os.kill(os.getpid(), signal.SIGKILL)

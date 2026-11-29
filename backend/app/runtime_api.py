@@ -185,10 +185,11 @@ def receipt(run_id: str, who: Principal = Depends(identity), session: Session = 
     plan = session.get(Plan, run.plan_id)
     approval = session.get(Approval, run.id)
     order = session.scalar(select(Order).where(Order.run_id == run.id))
+    queued = session.get(Outbox, run.id) if run.status in {"queued", "retrying"} else None
     attempts = session.scalars(select(Attempt).where(Attempt.run_id == run.id).order_by(Attempt.started_at)).all()
     events = session.scalars(select(Event).where(Event.run_id == run.id).order_by(Event.id)).all()
     return {
-        **overview(run), "version": plan.version, "operations": plan.graph["operations"],
+        **overview(run), "queueDueAt": queued.due_at if queued else None, "version": plan.version, "operations": plan.graph["operations"],
         "approval": {"status": approval.status, "change": approval.proposal,
                      "createdAt": approval.created_at, "decidedAt": approval.decided_at} if approval else None,
         "order": {"amountMinor": order.amount_minor, "currency": order.currency} if order else None,
@@ -237,7 +238,7 @@ def replay(run_id: str, who: Principal = Depends(identity), session: Session = D
 
 
 @router.post("/runs/{run_id}/fault/{scenario}", include_in_schema=False)
-def set_fault(run_id: str, scenario: Literal["rate-limit", "permanent", "timeout"],
+def set_fault(run_id: str, scenario: Literal["rate-limit", "rate-limit-persistent", "permanent", "timeout"],
               who: Principal = Depends(identity), session: Session = Depends(get_session)):
     if settings().mode != "local" or settings().connector_mode != "stub":
         raise HTTPException(404, "Fault injection unavailable")

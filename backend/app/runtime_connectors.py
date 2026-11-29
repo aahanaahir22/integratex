@@ -78,6 +78,8 @@ def apply_effect(run: Run, step: str, change: dict, attempt: int, fault: str | N
     if run.connector_mode == "stub":
         if step == "crm" and attempt == 1 and fault == "rate-limit":
             raise ConnectorFailure("retry", "rate_limited", 1)
+        if step == "crm" and fault == "rate-limit-persistent" and run.cycle == 0:
+            raise ConnectorFailure("retry", "rate_limited", 1)
         if step == "crm" and fault == "permanent":
             raise ConnectorFailure("permanent", "fixture_rejected")
         with SessionLocal.begin() as session:
