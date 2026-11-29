@@ -25,6 +25,18 @@ def require(condition: bool, message: str) -> None:
         raise RuntimeError(message)
 
 
+def await_readiness(client: httpx.Client) -> None:
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        try:
+            if client.get("/ready", timeout=2).status_code == 200:
+                return
+        except httpx.TransportError:
+            pass
+        time.sleep(0.25)
+    raise RuntimeError("The API, PostgreSQL, and worker processes did not become ready")
+
+
 def receipt(client: httpx.Client, run_id: str, state: str, headers: dict) -> dict:
     deadline = time.monotonic() + 45
     while time.monotonic() < deadline:
@@ -87,7 +99,7 @@ def verify(run_id: str | None, port: int) -> dict:
         require(re.fullmatch(r"run_[0-9a-f]{32}", run_id) is not None, "Invalid IntegrateX run ID")
     headers = {"Authorization": "Bearer " + token()}
     with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=10, trust_env=False) as client:
-        client.get("/ready").raise_for_status()
+        await_readiness(client)
         require(client.get(f"{BASE}/runs").status_code == 401, "An unauthenticated caller could list runs")
         target = run_id or submit_fixture(client, headers)
         result = receipt(client, target, "completed", headers)

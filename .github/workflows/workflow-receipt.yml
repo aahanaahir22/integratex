@@ -38,9 +38,8 @@ jobs:
           export IX_LOCAL_SIGNING_KEY="$(openssl rand -hex 32)"
           export IX_STRIPE_WEBHOOK_SECRET="whsec_$(openssl rand -hex 32)"
           compose=(docker compose --project-name "ix-receipt-${GITHUB_RUN_ID}" --env-file /dev/null)
-          trap '"${compose[@]}" down --volumes' EXIT
+          trap 'status=$?; if (( status )); then "${compose[@]}" logs --tail=60 || true; fi; "${compose[@]}" down --volumes' EXIT
           "${compose[@]}" up --build -d --wait --wait-timeout 120 backend worker dispatcher
-          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/ready
           "${compose[@]}" exec -T backend python -m scripts.verify_workflow | tee /tmp/ix-workflow-receipt.json
           {
             echo '## IntegrateX verification receipt'
