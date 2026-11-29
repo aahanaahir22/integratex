@@ -1,6 +1,6 @@
 # Verify an IntegrateX run without cloud hosting
 
-The [GitHub Actions verification](https://github.com/aahanaahir22/integratex/actions/workflows/workflow-receipt.yml) starts a disposable PostgreSQL, Redis, FastAPI, and Celery stack on a standard runner. It sends a signed Stripe-format fixture, checks the approval pause, approves in the test, replays the webhook, and checks that one order and both connector effects were stored. Download the redacted JSON receipt from a successful run or read it in the job summary.
+The [GitHub Actions verification](https://github.com/aahanaahir22/integratex/actions/workflows/workflow-receipt.yml) starts a disposable PostgreSQL, Redis, FastAPI, and Celery stack on a standard runner. It sends a signed Stripe-format fixture, checks the approval pause, approves in the test, replays the webhook, and checks that one order and both connector effects were stored. Read or copy the redacted JSON receipt from the successful run's job summary.
 
 ## Run the verification locally
 

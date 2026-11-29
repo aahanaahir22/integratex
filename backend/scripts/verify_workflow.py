@@ -74,7 +74,8 @@ def verify_provider_effects(result: dict) -> None:
                       params={"channel": cfg.slack_test_channel, "oldest": f"{started:.3f}", "limit": 15})
     require(bool(history.get("ok")), "Slack channel history could not be read with the test token")
     matches = [message for message in history.get("messages", []) if message.get("text") == notification]
-    require(len(matches) == 1 and not history.get("has_more"), "Expected one test notification in Slack history")
+    more = history.get("has_more") or history.get("response_metadata", {}).get("next_cursor")
+    require(len(matches) == 1 and not more, "Expected one test notification in Slack history")
 
 
 def verify(run_id: str | None, port: int) -> dict:

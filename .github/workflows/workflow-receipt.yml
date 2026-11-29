@@ -41,17 +41,11 @@ jobs:
           trap '"${compose[@]}" down --volumes' EXIT
           "${compose[@]}" up --build -d --wait --wait-timeout 120 backend worker dispatcher
           curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/ready
-          "${compose[@]}" exec -T backend python -m scripts.verify_workflow | tee workflow-receipt.json
+          "${compose[@]}" exec -T backend python -m scripts.verify_workflow | tee /tmp/ix-workflow-receipt.json
           {
             echo '## IntegrateX verification receipt'
             echo 'This run used a signed Stripe-format fixture and stored connector effects from controlled stubs.'
             echo '~~~json'
-            cat workflow-receipt.json
+            cat /tmp/ix-workflow-receipt.json
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: workflow-receipt
-          path: workflow-receipt.json
-          if-no-files-found: error
-          retention-days: 14
