@@ -38,3 +38,69 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+      - run: npm exec playwright install --with-deps chromium
+      - name: Verify public demo on a mobile viewport
+        run: |
+          npm run dev -- --host 127.0.0.1 > /tmp/ix-frontend.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --fail --silent --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:5173/
+          npm exec playwright test -- --grep 'public sample'
+
+  managed-runtime:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: ix_ci
+          POSTGRES_USER: ix_ci
+          POSTGRES_PASSWORD: ix_ci
+        ports: ['5432:5432']
+        options: --health-cmd 'pg_isready -U ix_ci' --health-interval 3s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: --health-cmd 'redis-cli ping' --health-interval 3s --health-timeout 3s --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgresql+psycopg://ix_ci:ix_ci@127.0.0.1:5432/ix_ci
+      REDIS_URL: redis://127.0.0.1:6379/0
+      INTEGRATEX_MODE: local
+      IX_STRIPE_TENANT: ix_ci
+      IX_STRIPE_WEBHOOK_SECRET: whsec_ci_disposable_fixture
+      IX_TOKEN_ISSUER: integratex-ci
+      IX_TOKEN_AUDIENCE: integratex-ci
+      IX_LOCAL_SIGNING_KEY: ci_disposable_fixture_only_never_reuse
+      IX_CONNECTOR_MODE: stub
+      IX_INTEGRATION: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: alembic upgrade head && alembic check
+      - name: Verify managed execution, broker interruption and child restart
+        run: |
+          mkdir -p /tmp/ix-ci
+          uvicorn app.main:app > /tmp/ix-ci/api.log 2>&1 &
+          api=$!
+          python -m app.runtime_worker > /tmp/ix-ci/outbox.log 2>&1 &
+          dispatcher=$!
+          celery -A app.celery_app.celery_app worker --concurrency=4 > /tmp/ix-ci/worker.log 2>&1 &
+          worker=$!
+          trap 'kill "$api" "$dispatcher" "$worker" 2>/dev/null || true' EXIT
+          curl --fail --silent --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/ready
+          python -m pytest -q tests/test_runtime_compiler.py tests/test_runtime_http.py
+          kill -TERM "$worker"
+          wait "$worker"
+          celery -A scripts.crash_fixture_worker.celery_app worker --concurrency=2 > /tmp/ix-ci/crash-worker.log 2>&1 &
+          worker=$!
+          IX_CRASH_WORKER=1 python -m pytest -q tests/test_runtime_http.py -k worker_loss
+      - if: failure()
+        run: cat /tmp/ix-ci/*.log

@@ -27,3 +27,7 @@ htmlcov/
 # Build artifacts
 *.zip
 *.tar.gz
+
+# Browser tests
+frontend/test-results/
+frontend/playwright-report/

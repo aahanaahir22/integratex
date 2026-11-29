@@ -13,7 +13,7 @@ export function Intro({ onEnter }: IntroProps) {
       <div className="intro-safety-stripe" />
       <header className="factory-intro-head">
         <span><Factory size={16} /> INTEGRATEX / FACTORY FLOOR 01</span>
-        <span>PUBLIC DEMONSTRATION · SAFE OUTPUTS</span>
+        <span>PUBLIC DEMONSTRATION · SIMULATED OUTPUTS</span>
       </header>
 
       <div className="intro-wordmark" aria-label="IntegrateX">
@@ -38,7 +38,7 @@ export function Intro({ onEnter }: IntroProps) {
         </div>
 
         <button className="factory-switch" onClick={onEnter}>
-          <span><small>PULL TO START</small><strong>RUN THE FACTORY</strong></span>
+          <span><small>PULL TO START</small><strong>RUN THE SAMPLE WORKFLOW</strong></span>
           <motion.i animate={{ y: [0, 8, 0] }} transition={{ duration: 1.4, repeat: Infinity }}><ArrowDown size={29} /></motion.i>
         </button>
       </div>
@@ -51,7 +51,9 @@ export function Intro({ onEnter }: IntroProps) {
 
       <footer className="factory-intro-foot">
         <span><CircleDot size={13} /> NO ACCOUNT · NO KEY</span>
-        <span>DESIGNED + ENGINEERED BY AAHANA AHIR</span>
+        {import.meta.env.VITE_RUNTIME_UI === 'true'
+          ? <a href="?runtime">Open authenticated runtime</a>
+          : <span>DESIGNED + ENGINEERED BY AAHANA AHIR</span>}
       </footer>
     </motion.section>
   )
