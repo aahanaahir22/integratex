@@ -15,6 +15,7 @@ Set these values in a file owned by the deployment operator outside the checkout
 | `IX_STRIPE_TENANT`, `IX_TOKEN_ISSUER`, `IX_TOKEN_AUDIENCE`, `IX_JWKS_URL` | Dedicated tenant and HTTPS issuer/JWKS for RS256 tokens. Claims include `sub`, `org_id`, `role`, and `exp`. The tenant matches `org_id`. Use an `approver` token to approve and an `auditor` token for receipt reads when available. |
 | `IX_STRIPE_WEBHOOK_SECRET` | Signing secret of the Stripe sandbox destination accepting `payment_intent.succeeded`. The destination is `https://<staging-host>/api/runtime/webhooks/stripe`. |
 | `IX_CONNECTOR_MODE` | `stub` for isolated fixture checks or `provider` for the designated service test accounts. |
+| `VITE_STAGING_CLERK_PUBLISHABLE_KEY` | Optional Clerk publishable key for interactive operator sign-in. Use the instance whose issuer and JWKS are set above. Never use the Clerk secret key here. |
 | `IX_HUBSPOT_TOKEN`, `IX_HUBSPOT_TEST_CONTACT`, `IX_HUBSPOT_PAYMENT_PROPERTY` | Dedicated test account credential with read and write access to contacts, a test contact ID, and the internal name of the writable test property. |
 | `IX_SLACK_TOKEN`, `IX_SLACK_TEST_CHANNEL` | Test app bot token and a dedicated quiet channel that the bot has joined. The bot needs `chat:write` and the history scope for the channel type. |
 
@@ -32,7 +33,7 @@ curl --fail --silent --retry 20 --retry-connrefused --retry-delay 1 http://127.0
 "${stage[@]}" up -d stripe-ingress
 ```
 
-On the operator's computer, open the SSH forward below, then visit `http://127.0.0.1:5173/?runtime` and sign in with a short-lived staging token.
+On the operator's computer, open the SSH forward below, then visit `http://127.0.0.1:5173/?runtime`. If the frontend was built with a Clerk publishable key, click **Sign in with Clerk**. The operator console requests the `integratex-staging` JWT template when calling the API. Configure the template's audience to match `IX_TOKEN_AUDIENCE`, its `org_id` to match `IX_STRIPE_TENANT`, and its `role` from administrator-managed user metadata. For a different identity provider, use the short-lived staging token field.
 
 ```bash
 ssh -N -L 5173:127.0.0.1:5173 <operator>@<staging-host>

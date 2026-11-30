@@ -46,6 +46,16 @@ jobs:
           trap 'kill "$server" 2>/dev/null || true' EXIT
           curl --fail --silent --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:4173/
           IX_BROWSER_URL=http://127.0.0.1:4173 npm exec playwright test -- --grep 'public sample'
+      - name: Verify the staging sign-in integration in Chromium
+        env:
+          VITE_RUNTIME_UI: 'true'
+          VITE_STAGING_CLERK_PUBLISHABLE_KEY: pk_test_Y2xlcmsuZXhhbXBsZS50ZXN0JA
+        run: |
+          npm run dev -- --host 127.0.0.1 --port 4174 --strictPort > /tmp/ix-clerk.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl --fail --silent --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:4174/
+          IX_BROWSER_URL=http://127.0.0.1:4174 npm exec playwright test -- staging-clerk.spec.ts
 
   managed-runtime:
     runs-on: ubuntu-latest

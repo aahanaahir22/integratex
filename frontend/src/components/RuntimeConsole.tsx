@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { clerkConfigured, getStagingToken, loadStagingClerk } from './stagingClerk'
 
 const example = 'When Stripe payment succeeds, save the order in PostgreSQL, update the existing HubSpot contact after approval, and notify the sales team in Slack.'
 const stations = [['intake', 'Intake'], ['scanner', 'Evidence scanner'], ['route', 'Routing yard'], ['guard', 'Human guard'], ['chaos', 'Failure lab'], ['receipt', 'Receipt']]
@@ -44,7 +45,8 @@ function at(value: string) {
   return new Date(value).toLocaleTimeString([], { hour12: false })
 }
 
-async function request<T>(path: string, token: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, manualToken: string, init?: RequestInit): Promise<T> {
+  const token = clerkConfigured ? await getStagingToken() : manualToken
   let response: Response
   try {
     response = await fetch(`/api/runtime/${path}`, {
@@ -66,6 +68,7 @@ async function request<T>(path: string, token: string, init?: RequestInit): Prom
 export function RuntimeConsole() {
   const [token, setToken] = useState('')
   const [tokenInput, setTokenInput] = useState('')
+  const [clerkSession, setClerkSession] = useState('')
   const [runs, setRuns] = useState<Run[]>([])
   const [selected, setSelected] = useState('')
   const [receipt, setReceipt] = useState<Receipt | null>(null)
@@ -75,9 +78,32 @@ export function RuntimeConsole() {
   const [loading, setLoading] = useState(false)
   const [action, setAction] = useState(false)
   const [fixture, setFixture] = useState('')
+  const connected = clerkConfigured ? Boolean(clerkSession) : Boolean(token)
 
   useEffect(() => {
-    if (!token) return
+    if (!clerkConfigured) return
+    let active = true
+    let unsubscribe: (() => void) | undefined
+    void loadStagingClerk().then((clerk) => {
+      if (!active) return
+      unsubscribe = clerk.addListener(({ session }) => setClerkSession(session?.id ?? ''))
+    }).catch(() => {
+      if (active) setError('Clerk could not start. Try the sign-in button to reconnect.')
+    })
+    return () => {
+      active = false
+      unsubscribe?.()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!connected) {
+      setSelected('')
+      setReceipt(null)
+      setRuns([])
+      setCompiled(null)
+      return
+    }
     let active = true
     let timer = 0
     async function refresh() {
@@ -103,7 +129,28 @@ export function RuntimeConsole() {
       active = false
       window.clearTimeout(timer)
     }
-  }, [token, selected])
+  }, [connected, clerkSession, token, selected])
+
+  async function clerkSignIn() {
+    setError('')
+    try {
+      const clerk = await loadStagingClerk()
+      if (clerk.session) setClerkSession(clerk.session.id)
+      else clerk.openSignIn({ forceRedirectUrl: window.location.href })
+    } catch (error) {
+      setError((error as Error).message)
+    }
+  }
+
+  async function disconnect() {
+    setError('')
+    try {
+      if (clerkConfigured) await (await loadStagingClerk()).signOut()
+      else setToken('')
+    } catch {
+      setError('Clerk could not sign out. Try again.')
+    }
+  }
 
   function signIn(event: FormEvent) {
     event.preventDefault()
@@ -159,7 +206,10 @@ export function RuntimeConsole() {
       </header>
       <h1>Factory operations</h1>
       {error && <p className="runtime-error" role="alert">{error}</p>}
-      {!token ? <form className="runtime-card" onSubmit={signIn}>
+      {!connected ? clerkConfigured ? <section className="runtime-card">
+        <h2>Connect to staging</h2>
+        <button type="button" onClick={() => void clerkSignIn()}>Sign in with Clerk</button>
+      </section> : <form className="runtime-card" onSubmit={signIn}>
         <h2>Connect to the runtime</h2>
         <label htmlFor="runtime-token">Access token</label>
         <input id="runtime-token" type="password" autoComplete="off" value={tokenInput} required
@@ -168,9 +218,7 @@ export function RuntimeConsole() {
       </form> : <>
         <nav aria-label="Factory stations" className="runtime-nav">
           {stations.map(([id, name]) => <a key={id} href={`#${id}`}>{name}</a>)}
-          <button type="button" onClick={() => {
-            setToken(''); setSelected(''); setReceipt(null); setRuns([]); setCompiled(null); setError('')
-          }}>Disconnect</button>
+          <button type="button" onClick={() => void disconnect()}>Disconnect</button>
         </nav>
         {loading && <p role="status">Connecting to the runtime…</p>}
         <section id="intake" className="runtime-card">
