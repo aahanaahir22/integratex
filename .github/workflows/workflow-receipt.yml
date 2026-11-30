@@ -21,6 +21,11 @@ on:
       - 'infra/staging/**'
       - '.github/workflows/workflow-receipt.yml'
   workflow_dispatch:
+    inputs:
+      provider_test:
+        description: Run one Stripe sandbox payment with HubSpot and Slack test resources
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -73,3 +78,28 @@ jobs:
           export IX_STRIPE_WEBHOOK_SECRET="whsec_$(openssl rand -hex 32)"
           export IX_STAGING_DB_PASSWORD="$(openssl rand -hex 32)"
           bash infra/staging/smoke-fixture.sh
+
+  provider-sandbox:
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.provider_test &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/integratex-staging-verification')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: provider-sandbox
+    concurrency: integratex-provider-sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the test payment, approval, provider readbacks, and Stripe resend
+        shell: bash
+        env:
+          STRIPE_API_KEY: ${{ secrets.IX_STRIPE_TEST_API_KEY }}
+          IX_STRIPE_SANDBOX_ACCOUNT: ${{ secrets.IX_STRIPE_SANDBOX_ACCOUNT }}
+          IX_STRIPE_SANDBOX_CURRENCY: ${{ vars.IX_STRIPE_SANDBOX_CURRENCY || 'inr' }}
+          IX_HUBSPOT_TOKEN: ${{ secrets.IX_HUBSPOT_TOKEN }}
+          IX_HUBSPOT_TEST_CONTACT: ${{ secrets.IX_HUBSPOT_TEST_CONTACT }}
+          IX_HUBSPOT_PAYMENT_PROPERTY: ${{ secrets.IX_HUBSPOT_PAYMENT_PROPERTY }}
+          IX_SLACK_TOKEN: ${{ secrets.IX_SLACK_TOKEN }}
+          IX_SLACK_TEST_CHANNEL: ${{ secrets.IX_SLACK_TEST_CHANNEL }}
+        run: bash infra/staging/smoke-providers.sh
