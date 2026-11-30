@@ -134,6 +134,24 @@ def verify_persisted_event(event_id: str, payment_id: str, run_id: str):
                 "Expected one persisted workflow and a delivery pointing to it")
 
 
+def stripe_payment_error(response: httpx.Response) -> str:
+    status = f"Stripe rejected creation of the test payment (HTTP {response.status_code})"
+    try:
+        error = response.json().get("error", {})
+    except (ValueError, AttributeError):
+        return status
+    if not isinstance(error, dict):
+        return status
+    labels = [error.get(field) for field in ("type", "code", "decline_code")]
+    labels = [label for label in labels if isinstance(label, str)
+              and re.fullmatch(r"[a-z][a-z_]{2,59}", label)
+              and not label.startswith(("sk_", "rk_", "pk_", "whsec_"))]
+    if error.get("param") in ("amount", "currency", "customer", "description", "payment_method",
+                              "payment_method_types", "return_url", "confirm"):
+        labels.append(error["param"])
+    return f"{status}: {', '.join(labels)}" if labels else status
+
+
 def run(api_key: str, account_id: str, currency: str) -> dict:
     require(api_key.startswith(("sk_test_", "rk_test_")), "A Stripe sandbox API key is required")
     require(re.fullmatch(r"acct_[A-Za-z0-9]+", account_id) is not None, "Set the isolated Stripe account ID")
@@ -145,6 +163,7 @@ def run(api_key: str, account_id: str, currency: str) -> dict:
         account = stripe_api.get("/account")
         require(account.is_success and account.json().get("id") == account_id,
                 "Stripe key could not read the isolated account or belongs to another account")
+        test_card = "pm_card_in" if account.json().get("country") == "IN" and currency == "inr" else "pm_card_visa"
         await_readiness(client)
         provider_preflight()
         previous_value = read_test_contact_property()
@@ -155,11 +174,12 @@ def run(api_key: str, account_id: str, currency: str) -> dict:
         with stripe_relay(client, marker) as (relay, deliveries), \
              stripe_listener(relay, {**os.environ, "STRIPE_API_KEY": api_key}):
             created = stripe_api.post("/payment_intents", headers={"Idempotency-Key": f"ix-ci-{marker}"}, data={
-                "amount": "12900", "currency": currency, "payment_method": "pm_card_visa",
+                "amount": "12900", "currency": currency, "payment_method": test_card,
                 "payment_method_types[]": "card", "confirm": "true",
                 "description": "IntegrateX CI sandbox payment", "metadata[integratex_ci_test]": marker,
             })
-            require(created.is_success, f"Stripe rejected creation of the test payment (HTTP {created.status_code})")
+            if not created.is_success:
+                raise RuntimeError(stripe_payment_error(created))
             payment = created.json()
             require(payment.get("status") == "succeeded" and payment.get("livemode") is False,
                     "The test payment did not succeed")

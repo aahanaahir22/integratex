@@ -9,6 +9,19 @@ import httpx
 from scripts import provider_smoke
 
 
+def test_stripe_payment_error_reports_codes_without_provider_messages_or_payloads():
+    response = httpx.Response(400, json={"error": {
+        "type": "invalid_request_error", "code": "parameter_missing", "param": "return_url",
+        "message": "contains a test resource identifier", "payment_intent": {"id": "pi_private"},
+    }})
+    assert provider_smoke.stripe_payment_error(response) == (
+        "Stripe rejected creation of the test payment (HTTP 400): invalid_request_error, parameter_missing, return_url"
+    )
+    assert provider_smoke.stripe_payment_error(httpx.Response(503, text="Private provider response")) == (
+        "Stripe rejected creation of the test payment (HTTP 503)"
+    )
+
+
 def test_relay_filters_unrelated_events_and_preserves_envelope(monkeypatch):
     secret = "whsec_only_a_fixture"
     monkeypatch.setattr(provider_smoke, "settings", lambda: SimpleNamespace(stripe_secret=secret))
