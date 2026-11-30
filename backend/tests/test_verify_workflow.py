@@ -50,3 +50,23 @@ def test_staging_provider_verifier_requires_operator_token(monkeypatch):
     monkeypatch.setattr(verify_workflow, "settings", lambda: SimpleNamespace(mode="staging", connector_mode="provider"))
     with pytest.raises(RuntimeError, match="standard input"):
         verify_workflow.verify("run_" + "0" * 32, 8000)
+
+
+
+def test_hubspot_preflight_distinguishes_missing_property_from_null(monkeypatch):
+    cfg = SimpleNamespace(hubspot_test_contact="test-contact", hubspot_payment_property="test_field",
+                          hubspot_token="fixture")
+    monkeypatch.setattr(verify_workflow, "settings", lambda: cfg)
+    monkeypatch.setattr(verify_workflow, "request", lambda *args, **kwargs: {"properties": {"test_field": None}})
+    assert verify_workflow.read_test_contact_property() is None
+    monkeypatch.setattr(verify_workflow, "request", lambda *args, **kwargs: {"properties": {}})
+    with pytest.raises(RuntimeError, match="configured test property"):
+        verify_workflow.read_test_contact_property()
+
+
+def test_slack_preflight_explains_missing_bot_membership(monkeypatch):
+    cfg = SimpleNamespace(slack_token="fixture", slack_test_channel="test-channel")
+    monkeypatch.setattr(verify_workflow, "settings", lambda: cfg)
+    monkeypatch.setattr(verify_workflow, "request", lambda *args, **kwargs: {"ok": False, "error": "not_in_channel"})
+    with pytest.raises(RuntimeError, match="Invite the Slack bot"):
+        verify_workflow.read_test_channel_history(limit=1)

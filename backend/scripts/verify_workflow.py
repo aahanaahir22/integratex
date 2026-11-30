@@ -14,7 +14,7 @@ from sqlalchemy import func, select
 
 from app.database import SessionLocal
 from app.runtime_config import settings
-from app.runtime_connectors import request
+from app.runtime_connectors import ConnectorFailure, request
 from app.runtime_models import Order, StubEffect
 from scripts.local_fixture import signed, token
 
@@ -72,21 +72,52 @@ def submit_fixture(client: httpx.Client, headers: dict) -> str:
     return run_id
 
 
+def read_test_contact_property():
+    cfg = settings()
+    contact = request("GET", f"https://api.hubapi.com/crm/v3/objects/contacts/{cfg.hubspot_test_contact}",
+                      cfg.hubspot_token, params={"properties": cfg.hubspot_payment_property})
+    properties = contact.get("properties", {})
+    require(cfg.hubspot_payment_property in properties,
+            "HubSpot did not return the configured test property")
+    return properties[cfg.hubspot_payment_property]
+
+
+def read_test_channel_history(**query) -> dict:
+    cfg = settings()
+    history = request("GET", "https://slack.com/api/conversations.history", cfg.slack_token,
+                      params={"channel": cfg.slack_test_channel, **query})
+    errors = {
+        "missing_scope": "Slack bot needs the history scope for the test channel",
+        "not_in_channel": "Invite the Slack bot to the private test channel",
+        "channel_not_found": "Check the Slack test channel ID and bot membership",
+        "invalid_auth": "Check the configured Slack bot token",
+    }
+    require(history.get("ok") is True,
+            errors.get(history.get("error"), "The bot could not read the Slack test channel history"))
+    return history
+
+
+def provider_preflight() -> dict:
+    cfg = settings()
+    require(cfg.connector_mode == "provider" and cfg.mode in {"local", "staging"},
+            "Configure provider mode before checking the test resources")
+    cfg.check()
+    read_test_contact_property()
+    read_test_channel_history(limit=1)
+    return {"status": "passed", "hubspot": "test property readable", "slack": "test channel history readable"}
+
+
 def verify_provider_effects(result: dict, *, before_approval: bool) -> None:
     cfg = settings()
     change = result["approval"]["change"]
     require(change["recordId"] == cfg.hubspot_test_contact and change["field"] == cfg.hubspot_payment_property,
             "The approval did not match the configured HubSpot test contact and property")
-    contact = request("GET", f"https://api.hubapi.com/crm/v3/objects/contacts/{cfg.hubspot_test_contact}",
-                      cfg.hubspot_token, params={"properties": cfg.hubspot_payment_property})
     expected_value = change["before"] if before_approval else change["after"]
-    require(contact.get("properties", {}).get(cfg.hubspot_payment_property) == expected_value,
+    require(read_test_contact_property() == expected_value,
             "HubSpot did not return the expected test property value")
     started = datetime.fromisoformat(result["createdAt"]).timestamp()
     notification = f"IntegrateX test order recorded. Run {result['id']}."
-    history = request("GET", "https://slack.com/api/conversations.history", cfg.slack_token,
-                      params={"channel": cfg.slack_test_channel, "oldest": f"{started:.3f}", "limit": 15})
-    require(bool(history.get("ok")), "Slack channel history could not be read with the test token")
+    history = read_test_channel_history(oldest=f"{started:.3f}", limit=15)
     matches = [message for message in history.get("messages", []) if message.get("text") == notification]
     more = history.get("has_more") or history.get("response_metadata", {}).get("next_cursor")
     expected_count = 0 if before_approval else 1
@@ -164,13 +195,25 @@ def verify(run_id: str | None, port: int, *, before_approval: bool = False, acce
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--provider-run", metavar="RUN_ID", help="Read back the specified test-provider run")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--provider-preflight", action="store_true", help="Read the configured test resources without writing")
+    mode.add_argument("--provider-run", metavar="RUN_ID", help="Read back the specified test-provider run")
     parser.add_argument("--before-approval", action="store_true", help="Verify the pending run and absence of effects")
     parser.add_argument("--port", type=int, default=8000, help="Port on loopback for the runtime API")
     args = parser.parse_args()
-    access_token = sys.stdin.readline().strip() if settings().mode == "staging" and args.provider_run else ""
-    print(json.dumps(verify(args.provider_run, args.port, before_approval=args.before_approval,
-                            access_token=access_token), indent=2))
+    if args.before_approval and not args.provider_run:
+        parser.error("--before-approval requires --provider-run")
+    try:
+        if args.provider_preflight:
+            result = provider_preflight()
+        else:
+            access_token = sys.stdin.readline().strip() if settings().mode == "staging" and args.provider_run else ""
+            result = verify(args.provider_run, args.port, before_approval=args.before_approval, access_token=access_token)
+    except ConnectorFailure as exc:
+        parser.exit(1, f"Provider request failed: {exc.reason}\n")
+    except RuntimeError as exc:
+        parser.exit(1, f"{exc}\n")
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == "__main__":

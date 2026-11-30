@@ -54,6 +54,14 @@ The reported port should be `127.0.0.1:8080`. From the same computer, point the 
 
 ## Smoke test and provider receipt
 
+Before sending a Stripe event, confirm that the service key can read the dedicated HubSpot property and the bot can read its private Slack channel. For the isolated HubSpot developer test account, set `IX_HUBSPOT_TOKEN` to a service key scoped to `crm.objects.contacts.read` and `crm.objects.contacts.write`. The Slack bot needs `chat:write` and `groups:history` for a private channel. Invite it only to the dedicated channel.
+
+```bash
+"${stage[@]}" exec -T backend python -m scripts.verify_workflow --provider-preflight
+```
+
+The preflight uses GET requests and prints only which resources were readable. The approved workflow verifies write access.
+
 1. From outside the host, verify TLS and confirm an invalid Stripe signature gets HTTP 400. The public URL returns 404 for `/ready`, the operator console, receipts, and approvals. From the host, confirm the private API returns 401 for an unauthenticated receipt GET and approval POST.
 2. Record the previous value of the dedicated HubSpot test property and confirm no matching notification exists in the test channel. In the Stripe sandbox, send one successful test PaymentIntent. Verify the delivery's HTTP 202 and save the event ID and IntegrateX run ID privately.
 3. Verify the pending receipt and read both providers while the run waits for approval. For the command below, set `run_id` to the private run ID. Read an operator token into a non-exported shell variable and pass it on stdin.
