@@ -119,12 +119,8 @@ fi
 compose+=(-f docker-compose.staging-tunnel.yml)
 "${compose[@]}" config --quiet
 "${compose[@]}" up -d --no-deps --wait --wait-timeout 30 stripe-ingress
-binding=$("${compose[@]}" port stripe-ingress 80)
-[[ "$binding" == "127.0.0.1:8080" ]]
-if [[ -n "$("${compose[@]}" port stripe-ingress 443 2>/dev/null || true)" ]]; then
-  printf 'Tunnel ingress unexpectedly published its container TLS port\n' >&2
-  exit 1
-fi
+ingress_id=$("${compose[@]}" ps -q stripe-ingress)
+docker inspect --format '{{json .HostConfig.PortBindings}}' "$ingress_id" | jq --exit-status   '. == {"80/tcp": [{"HostIp": "127.0.0.1", "HostPort": "8080"}]}' >/dev/null
 tunnel_origin=http://127.0.0.1:8080
 edge=(curl --silent --show-error --retry 5 --retry-connrefused --retry-delay 1 --max-time 10
   --header 'Host: integratex-test.example.ts.net' --header 'X-Forwarded-Proto: https')

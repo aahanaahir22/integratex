@@ -50,7 +50,7 @@ stage+=(-f docker-compose.staging-tunnel.yml)
 "${stage[@]}" port stripe-ingress 80
 ```
 
-The reported port should be `127.0.0.1:8080`. From the same computer, point the HTTPS tunnel at that port. For [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel) on an authorized personal network, run `tailscale funnel --bg 8080` and obtain the public URL from `tailscale funnel status`. Verify that `/ready` returns 404 over the public URL. Use `https://<tunnel-host>/api/runtime/webhooks/stripe` in Stripe. Access the operator console on loopback as before. Keep the computer online during verification. Disable the sandbox destination when finished, then stop the tunnel with `tailscale funnel 8080 off`.
+The reported port should be `127.0.0.1:8080`. From the same computer, point the HTTPS tunnel at that port. For [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel) on an authorized personal network, run `tailscale funnel --bg 8080` and obtain the public URL from `tailscale funnel status`. Verify that `/ready` returns 404 over the public URL. Use `https://<tunnel-host>/api/runtime/webhooks/stripe` in Stripe. Access the operator console on loopback as before. Keep the computer online during verification. Disable the sandbox destination when finished, then stop the tunnel with `tailscale funnel --bg 8080 off`.
 
 ## Smoke test and provider receipt
 
