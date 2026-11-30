@@ -72,10 +72,22 @@ def submit_fixture(client: httpx.Client, headers: dict) -> str:
     return run_id
 
 
+def read_provider(label: str, url: str, credential: str, *, params: dict) -> dict:
+    for attempt in range(3):
+        try:
+            return request("GET", url, credential, params=params)
+        except ConnectorFailure as exc:
+            if exc.kind != "retry" or exc.retry_after > 5 or attempt == 2:
+                detail = f" ({exc.transport})" if exc.transport else ""
+                raise RuntimeError(f"{label} read failed: {exc.reason}{detail}") from None
+            time.sleep(max(1 + attempt, exc.retry_after))
+
+
 def read_test_contact_property():
     cfg = settings()
-    contact = request("GET", f"https://api.hubapi.com/crm/v3/objects/contacts/{cfg.hubspot_test_contact}",
-                      cfg.hubspot_token, params={"properties": cfg.hubspot_payment_property})
+    contact = read_provider("HubSpot test property",
+                            f"https://api.hubapi.com/crm/v3/objects/contacts/{cfg.hubspot_test_contact}",
+                            cfg.hubspot_token, params={"properties": cfg.hubspot_payment_property})
     properties = contact.get("properties", {})
     require(cfg.hubspot_payment_property in properties,
             "HubSpot did not return the configured test property")
@@ -84,8 +96,8 @@ def read_test_contact_property():
 
 def read_test_channel_history(**query) -> dict:
     cfg = settings()
-    history = request("GET", "https://slack.com/api/conversations.history", cfg.slack_token,
-                      params={"channel": cfg.slack_test_channel, **query})
+    history = read_provider("Slack channel history", "https://slack.com/api/conversations.history", cfg.slack_token,
+                            params={"channel": cfg.slack_test_channel, **query})
     errors = {
         "missing_scope": "Slack bot needs the history scope for the test channel",
         "not_in_channel": "Invite the Slack bot to the private test channel",

@@ -70,3 +70,18 @@ def test_slack_preflight_explains_missing_bot_membership(monkeypatch):
     monkeypatch.setattr(verify_workflow, "request", lambda *args, **kwargs: {"ok": False, "error": "not_in_channel"})
     with pytest.raises(RuntimeError, match="Invite the Slack bot"):
         verify_workflow.read_test_channel_history(limit=1)
+
+
+@pytest.mark.parametrize(("failure_kind", "expected_calls"), [("retry", 3), ("permanent", 1)])
+def test_provider_read_retries_transient_errors_with_redacted_diagnostics(monkeypatch, failure_kind, expected_calls):
+    calls = []
+
+    def fail(method, *_args, **_kwargs):
+        calls.append(method)
+        raise verify_workflow.ConnectorFailure(failure_kind, "provider_transport_error", transport="ReadTimeout")
+
+    monkeypatch.setattr(verify_workflow, "request", fail)
+    monkeypatch.setattr(verify_workflow.time, "sleep", lambda _delay: None)
+    with pytest.raises(RuntimeError, match=r"HubSpot test property read failed: provider_transport_error \(ReadTimeout\)"):
+        verify_workflow.read_provider("HubSpot test property", "https://example.com", "fixture-token", params={})
+    assert calls == ["GET"] * expected_calls
