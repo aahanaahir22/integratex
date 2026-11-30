@@ -44,6 +44,8 @@ def request(method: str, url: str, token: str, **kwargs) -> dict:
                                  timeout=httpx.Timeout(5, connect=3), trust_env=False, **kwargs)
     except httpx.ConnectError as exc:
         raise ConnectorFailure("retry", "provider_connect_error", transport=type(exc).__name__) from None
+    except httpx.LocalProtocolError:
+        raise ConnectorFailure("permanent", "provider_invalid_request_format") from None
     except httpx.TransportError as exc:
         raise ConnectorFailure("uncertain" if write else "retry", "provider_transport_error",
                                transport=type(exc).__name__) from None
