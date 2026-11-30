@@ -40,6 +40,19 @@ ssh -N -L 5173:127.0.0.1:5173 <operator>@<staging-host>
 
 ## Run on an existing computer with an HTTPS tunnel
 
+On a Mac, open Docker Desktop and connect the Tailscale client. Use the standalone Tailscale installer and enable its CLI integration if you plan to use the short `tailscale` command. Keep the Mac awake and signed in while the endpoint needs to respond. [Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/) · [Tailscale for Mac](https://tailscale.com/docs/install/mac).
+
+From the repository root, check the local prerequisites, then use the private environment file described above to start the stack on loopback:
+
+```bash
+bash infra/staging/start-tunnel.sh --check
+bash infra/staging/start-tunnel.sh --start
+```
+
+The launcher runs migrations, checks API readiness, confirms the webhook proxy is loopback-only, and verifies that the proxy blocks readiness and rejects an invalid Stripe signature. Publish Funnel separately once the signing secret is configured and you have checked its status for existing routes.
+
+### Manual Compose commands
+
 Use Docker Compose 2.24.4 or newer. In the Bash session where you defined the Compose command array above, add the [tunnel overlay](../docker-compose.staging-tunnel.yml) before starting any service. It replaces the direct ports with a loopback-only webhook ingress on 8080. The reverse proxy still allows only the exact Stripe POST route.
 
 ```bash
