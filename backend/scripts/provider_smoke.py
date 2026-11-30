@@ -175,7 +175,7 @@ def run(api_key: str, account_id: str, currency: str) -> dict:
              stripe_listener(relay, {**os.environ, "STRIPE_API_KEY": api_key}):
             created = stripe_api.post("/payment_intents", headers={"Idempotency-Key": f"ix-ci-{marker}"}, data={
                 "amount": "12900", "currency": currency, "payment_method": test_card,
-                "payment_method_types[]": "card", "confirm": "true",
+                "confirm": "true", "return_url": "https://127.0.0.1/stripe-sandbox-return",
                 "description": "IntegrateX CI sandbox payment", "metadata[integratex_ci_test]": marker,
             })
             if not created.is_success:
