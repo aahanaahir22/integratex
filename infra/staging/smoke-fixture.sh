@@ -42,7 +42,8 @@ expect_http() {
 }
 
 wait_ready() {
-  curl --fail --silent --retry 20 --retry-connrefused --retry-delay 1     --max-time 5 http://127.0.0.1:8000/ready >/dev/null
+  curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 \
+    --max-time 5 http://127.0.0.1:8000/ready >/dev/null
 }
 
 submit_fixture() {
@@ -122,7 +123,7 @@ compose+=(-f docker-compose.staging-tunnel.yml)
 ingress_id=$("${compose[@]}" ps -q stripe-ingress)
 docker inspect --format '{{json .HostConfig.PortBindings}}' "$ingress_id" | jq --exit-status   '. == {"80/tcp": [{"HostIp": "127.0.0.1", "HostPort": "8080"}]}' >/dev/null
 tunnel_origin=http://127.0.0.1:8080
-edge=(curl --silent --show-error --retry 5 --retry-connrefused --retry-delay 1 --max-time 10
+edge=(curl --silent --show-error --retry 5 --retry-all-errors --retry-delay 1 --max-time 10
   --header 'Host: integratex-test.example.ts.net' --header 'X-Forwarded-Proto: https')
 webhook="$tunnel_origin/api/runtime/webhooks/stripe"
 expect_http 404 "${edge[@]}" "$tunnel_origin/?runtime"
