@@ -115,6 +115,27 @@ if ! grep -Fq "workflow_event run_id=$second_run kind=step_succeeded step=order"
   exit 1
 fi
 
+# Exercise the loopback listener used behind a host-terminated HTTPS tunnel.
+compose+=(-f docker-compose.staging-tunnel.yml)
+"${compose[@]}" config --quiet
+"${compose[@]}" up -d --no-deps --wait --wait-timeout 30 stripe-ingress
+binding=$("${compose[@]}" port stripe-ingress 80)
+[[ "$binding" == "127.0.0.1:8080" ]]
+if [[ -n "$("${compose[@]}" port stripe-ingress 443 2>/dev/null || true)" ]]; then
+  printf 'Tunnel ingress unexpectedly published its container TLS port\n' >&2
+  exit 1
+fi
+tunnel_origin=http://127.0.0.1:8080
+edge=(curl --silent --show-error --retry 5 --retry-connrefused --retry-delay 1 --max-time 10
+  --header 'Host: integratex-test.example.ts.net' --header 'X-Forwarded-Proto: https')
+webhook="$tunnel_origin/api/runtime/webhooks/stripe"
+expect_http 404 "${edge[@]}" "$tunnel_origin/?runtime"
+expect_http 404 "${edge[@]}" "$tunnel_origin/api/runtime/runs/$first_run"
+expect_http 404 "${edge[@]}" -X POST "$tunnel_origin/api/runtime/runs/$first_run/decision/approved"
+expect_http 400 "${edge[@]}" --header 'Stripe-Signature: invalid' --data-binary '{}' "$webhook"
+submit_fixture 200 staging_first
+jq -e --arg run "$first_run" '. == {status: "duplicate", runId: $run}' "$scratch/body.json" >/dev/null
+
 cat >> "${GITHUB_STEP_SUMMARY}" <<'SUMMARY'
 ## Staging profile verification on a disposable runner
 
@@ -123,6 +144,7 @@ cat >> "${GITHUB_STEP_SUMMARY}" <<'SUMMARY'
 - The public edge hid receipts, approval, operations, and the console. The private API rejected unauthenticated receipt and approval requests.
 - A pending run retained one order and zero connector effects across restart. Replaying the signed fixture returned the original run. A new run reached approval after restart.
 - Intake and worker logs were correlated by run ID.
+- Behind a tunnel, the loopback HTTP ingress kept the same allowlist and replay behavior. CI emulated the tunnel hop and checked Docker port bindings.
 
 This run used Stripe-format signed fixtures and controlled connector stubs. It verified the staging configuration on a temporary runner.
 SUMMARY

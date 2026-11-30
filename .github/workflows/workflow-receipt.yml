@@ -8,6 +8,7 @@ on:
       - 'frontend/**'
       - 'docker-compose.yml'
       - 'docker-compose.staging.yml'
+      - 'docker-compose.staging-tunnel.yml'
       - 'infra/staging/**'
       - '.github/workflows/workflow-receipt.yml'
   pull_request:
@@ -16,6 +17,7 @@ on:
       - 'frontend/**'
       - 'docker-compose.yml'
       - 'docker-compose.staging.yml'
+      - 'docker-compose.staging-tunnel.yml'
       - 'infra/staging/**'
       - '.github/workflows/workflow-receipt.yml'
   workflow_dispatch:
