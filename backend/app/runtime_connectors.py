@@ -15,6 +15,7 @@ class ConnectorFailure(Exception):
     kind: str
     reason: str
     retry_after: float = 0
+    transport: str = ""
 
 
 def checked(response: httpx.Response, *, write: bool) -> dict:
@@ -41,10 +42,13 @@ def request(method: str, url: str, token: str, **kwargs) -> dict:
     try:
         response = httpx.request(method, url, headers={"Authorization": f"Bearer {token}"},
                                  timeout=httpx.Timeout(5, connect=3), trust_env=False, **kwargs)
-    except httpx.ConnectError:
-        raise ConnectorFailure("retry", "provider_connect_error") from None
-    except httpx.TransportError:
-        raise ConnectorFailure("uncertain" if write else "retry", "provider_transport_error") from None
+    except httpx.ConnectError as exc:
+        raise ConnectorFailure("retry", "provider_connect_error", transport=type(exc).__name__) from None
+    except httpx.LocalProtocolError:
+        raise ConnectorFailure("permanent", "provider_invalid_request_format") from None
+    except httpx.TransportError as exc:
+        raise ConnectorFailure("uncertain" if write else "retry", "provider_transport_error",
+                               transport=type(exc).__name__) from None
     return checked(response, write=write)
 
 

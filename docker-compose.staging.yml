@@ -1,0 +1,50 @@
+# Apply after docker-compose.yml with a separate Compose project name.
+x-staging-env: &staging-env
+  DATABASE_URL: postgresql+psycopg://integratex:${IX_STAGING_DB_PASSWORD:?set a URL-safe staging database password}@postgres:5432/integratex
+  INTEGRATEX_MODE: staging
+  IX_STRIPE_TENANT: ${IX_STRIPE_TENANT:?set the staging tenant}
+  IX_TOKEN_ISSUER: ${IX_TOKEN_ISSUER:?set the staging HTTPS issuer}
+  IX_TOKEN_AUDIENCE: ${IX_TOKEN_AUDIENCE:?set the staging token audience}
+  IX_JWKS_URL: ${IX_JWKS_URL:?set the staging HTTPS JWKS URL}
+  IX_LOCAL_SIGNING_KEY: ""
+  IX_CONNECTOR_MODE: ${IX_CONNECTOR_MODE:?choose provider or stub explicitly}
+
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${IX_STAGING_DB_PASSWORD:?set a staging database password}
+  migrate:
+    environment: *staging-env
+  backend:
+    environment: *staging-env
+    networks: [default, stripe-edge]
+    restart: unless-stopped
+  dispatcher:
+    environment: *staging-env
+  worker:
+    environment: *staging-env
+  frontend:
+    build:
+      args:
+        VITE_RUNTIME_FAULTS: "false"
+    restart: unless-stopped
+  stripe-ingress:
+    networks: [stripe-edge]
+    image: caddy:2-alpine
+    environment:
+      IX_STAGING_HOST: ${IX_STAGING_HOST:?set the staging DNS hostname}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infra/staging/Caddyfile:/etc/caddy/Caddyfile:ro
+      - integratex-staging-tls:/data
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  integratex-staging-tls:
+
+networks:
+  stripe-edge:

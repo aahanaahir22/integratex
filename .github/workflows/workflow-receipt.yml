@@ -7,14 +7,25 @@ on:
       - 'backend/**'
       - 'frontend/**'
       - 'docker-compose.yml'
+      - 'docker-compose.staging.yml'
+      - 'docker-compose.staging-tunnel.yml'
+      - 'infra/staging/**'
       - '.github/workflows/workflow-receipt.yml'
   pull_request:
     paths:
       - 'backend/**'
       - 'frontend/**'
       - 'docker-compose.yml'
+      - 'docker-compose.staging.yml'
+      - 'docker-compose.staging-tunnel.yml'
+      - 'infra/staging/**'
       - '.github/workflows/workflow-receipt.yml'
   workflow_dispatch:
+    inputs:
+      provider_test:
+        description: Run one Stripe sandbox payment with HubSpot and Slack test resources
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -48,3 +59,47 @@ jobs:
             cat /tmp/ix-workflow-receipt.json
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  staging-fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      IX_CONNECTOR_MODE: stub
+      IX_STAGING_HOST: localhost
+      IX_STRIPE_TENANT: ix_staging_ci
+      IX_TOKEN_ISSUER: https://oidc.invalid/
+      IX_TOKEN_AUDIENCE: ix-staging-ci
+      IX_JWKS_URL: https://oidc.invalid/jwks.json
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify staging Compose, HTTPS ingress and restart
+        shell: bash
+        run: |
+          export IX_STRIPE_WEBHOOK_SECRET="whsec_$(openssl rand -hex 32)"
+          export IX_STAGING_DB_PASSWORD="$(openssl rand -hex 32)"
+          bash infra/staging/smoke-fixture.sh
+
+  provider-sandbox:
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.provider_test &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/integratex-staging-verification')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: provider-sandbox
+    concurrency: integratex-provider-sandbox
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the test payment, approval, provider readbacks, and Stripe resend
+        shell: bash
+        env:
+          STRIPE_API_KEY: ${{ secrets.IX_STRIPE_TEST_API_KEY }}
+          IX_STRIPE_SANDBOX_ACCOUNT: ${{ secrets.IX_STRIPE_SANDBOX_ACCOUNT }}
+          IX_STRIPE_SANDBOX_CURRENCY: ${{ vars.IX_STRIPE_SANDBOX_CURRENCY || 'inr' }}
+          IX_HUBSPOT_TOKEN: ${{ secrets.IX_HUBSPOT_TOKEN }}
+          IX_HUBSPOT_TEST_CONTACT: ${{ secrets.IX_HUBSPOT_TEST_CONTACT }}
+          IX_HUBSPOT_PAYMENT_PROPERTY: ${{ secrets.IX_HUBSPOT_PAYMENT_PROPERTY }}
+          IX_SLACK_TOKEN: ${{ secrets.IX_SLACK_TOKEN }}
+          IX_SLACK_TEST_CHANNEL: ${{ secrets.IX_SLACK_TEST_CHANNEL }}
+        run: bash infra/staging/smoke-providers.sh

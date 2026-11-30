@@ -1,0 +1,14 @@
+{$IX_STAGING_HOST} {
+	@stripe {
+		method POST
+		path /api/runtime/webhooks/stripe
+	}
+
+	handle @stripe {
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		respond 404
+	}
+}

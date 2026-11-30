@@ -55,9 +55,9 @@ def settings() -> RuntimeSettings:
         local_signing_key=os.getenv("IX_LOCAL_SIGNING_KEY", ""),
         redis_url=os.getenv("REDIS_URL", "redis://localhost:6379/0"),
         connector_mode=os.getenv("IX_CONNECTOR_MODE", "stub"),
-        hubspot_token=os.getenv("IX_HUBSPOT_TOKEN", ""),
+        hubspot_token=os.getenv("IX_HUBSPOT_TOKEN", "").strip(),
         hubspot_test_contact=os.getenv("IX_HUBSPOT_TEST_CONTACT", ""),
         hubspot_payment_property=os.getenv("IX_HUBSPOT_PAYMENT_PROPERTY", ""),
-        slack_token=os.getenv("IX_SLACK_TOKEN", ""),
+        slack_token=os.getenv("IX_SLACK_TOKEN", "").strip(),
         slack_test_channel=os.getenv("IX_SLACK_TEST_CHANNEL", ""),
     )

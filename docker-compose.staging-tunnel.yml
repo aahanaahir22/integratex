@@ -1,0 +1,7 @@
+# Apply after docker-compose.staging.yml when an HTTPS tunnel terminates TLS on the host.
+services:
+  stripe-ingress:
+    environment:
+      IX_STAGING_HOST: ":80"
+    ports: !override
+      - "127.0.0.1:8080:80"
