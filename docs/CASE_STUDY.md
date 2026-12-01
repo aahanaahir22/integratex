@@ -28,6 +28,12 @@ Before an external write, the worker commits the attempt. CRM approval carries t
 
 The local baseline saturated between the 40 and 70 events/sec steps. At 70, acknowledgment p95 was **992.5 ms** and the approval queue reached **681**. PostgreSQL statement metrics showed repeated primary-key reads of the worker's claimed run and attempt. The worker now reuses those records across the claim and execution transactions while holding the same advisory lock. At a matched 40 events/sec, acknowledgment p95 went from **158.0 ms to 138.1 ms** and automated completion p95 went from **356.1 ms to 319.2 ms**. The optimized build then acknowledged and completed **24,000** workflows over the 40 events/sec, 10-minute test and drain, with **222.7 ms p95** acknowledgment and no HTTP errors or scheduled drops. The optimized 55 events/sec probe still accumulated **352** pending approvals. The measured limit spans the API, approval loop, and worker on the shared test host.
 
+## What I would test at 100× the measured rate
+
+Start with separate limits for intake, the outbox, workers, and approval traffic. The 55 events/sec probe already showed that the approval backlog can grow while the outbox stays shallow. At a higher target rate, separate the load producer and approval clients from the runtime host, then repeat the stepped test with provider limits represented explicitly.
+
+At higher throughput, batch outbox claims and evaluate partitioning by tenant and payment before changing brokers. Preserve payment ordering where needed and keep PostgreSQL uniqueness as the intake authority. Evaluate a read replica for historical receipts if read traffic warrants it. Approval decisions and outcome reconciliation need current state, so those reads stay on the primary. Kafka or SQS would change dispatch and replay mechanics. Provider idempotency and confirmation of ambiguous writes would still need explicit handling.
+
 ## Review the evidence
 
 - [Public interactive tour](https://aahanaahir22.github.io/integratex/) · [90-second walkthrough](RECRUITER_DEMO.md)

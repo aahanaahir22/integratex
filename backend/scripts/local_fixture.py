@@ -21,14 +21,14 @@ def token(role="admin", tenant=None):
                       cfg.local_signing_key, algorithm="HS256")
 
 
-def signed(payment, event=None, event_type="payment_intent.succeeded", live=False):
+def signed(payment, event=None, event_type="payment_intent.succeeded", live=False, *, timestamp=None):
     cfg = settings()
     if cfg.mode != "local":
         raise RuntimeError("Signed fixtures require local mode")
     body = json.dumps({"object": "event", "id": event or f"evt_{payment}", "type": event_type, "livemode": live,
                        "data": {"object": {"object": "payment_intent", "id": f"pi_{payment}", "status": "succeeded",
                                            "amount_received": 12900, "currency": "usd"}}}).encode()
-    stamp = int(time.time())
+    stamp = int(time.time()) if timestamp is None else timestamp
     digest = hmac.new(cfg.stripe_secret.encode(), f"{stamp}.".encode() + body, hashlib.sha256).hexdigest()
     return {"content": body, "headers": {"Stripe-Signature": f"t={stamp},v1={digest}", "Content-Type": "application/json"}}
 

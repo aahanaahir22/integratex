@@ -64,6 +64,7 @@ def dispatch_batch(batch_size: int = 32) -> int:
         for item in rows:
             item.queue_lease_until = now() + timedelta(seconds=15)
             execute_run.apply_async(args=[item.run_id], retry=False)
+            logger.info("outbox_dispatched run_id=%s", item.run_id)
         return len(rows)
 
 
