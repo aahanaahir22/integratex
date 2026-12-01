@@ -24,6 +24,7 @@ from .runtime_compiler import FLAGSHIP, UnsupportedPlan, compile_plan, persist_p
 from .runtime_config import settings
 from .runtime_metrics import STRIPE_ACK, render_metrics
 from .runtime_models import Approval, Attempt, Delivery, Event, Order, Outbox, Plan, Run, StubFault, now
+from .runtime_tracing import traceparent, workflow_span
 from .runtime_worker import record, schedule, stop
 
 router = APIRouter(prefix="/api/runtime")
@@ -109,11 +110,17 @@ async def stripe_webhook(
     except (AttributeError, TypeError, ValidationError):
         raise HTTPException(422, "Invalid payment intent") from None
     from starlette.concurrency import run_in_threadpool
-    try:
-        result = await run_in_threadpool(accept_payment, session, event_id, payment)
-    except SQLAlchemyError:
-        STRIPE_ACK.labels("unavailable").observe(perf_counter() - started)
-        raise HTTPException(503, "Durable intake unavailable") from None
+    with workflow_span("api", "stripe.intake") as span:
+        try:
+            result = await run_in_threadpool(
+                accept_payment, session, event_id, payment, traceparent() if span is not None else None,
+            )
+        except SQLAlchemyError:
+            STRIPE_ACK.labels("unavailable").observe(perf_counter() - started)
+            raise HTTPException(503, "Durable intake unavailable") from None
+        if span is not None:
+            span.set_attribute("integratex.run_id", result["runId"])
+            span.set_attribute("integratex.intake_result", result["status"])
     elapsed = perf_counter() - started
     STRIPE_ACK.labels(result["status"]).observe(elapsed)
     response.status_code = 202 if result["status"] == "accepted" else 200
@@ -122,7 +129,7 @@ async def stripe_webhook(
     return result
 
 
-def accept_payment(session: Session, event_id: str, payment: Payment) -> dict:
+def accept_payment(session: Session, event_id: str, payment: Payment, parent: str | None = None) -> dict:
     cfg = settings()
     tenant = cfg.stripe_tenant
     with session.begin():
@@ -133,9 +140,12 @@ def accept_payment(session: Session, event_id: str, payment: Payment) -> dict:
             return {"status": "duplicate", "runId": delivery.run_id}
         proposed = "run_" + uuid4().hex
         plan_id = persist_plan(session, tenant, compile_plan(FLAGSHIP))
+        payload = {"amount_minor": payment.amount_received, "currency": payment.currency}
+        if parent:
+            payload["_traceparent"] = parent
         statement = insert(Run).values(
             id=proposed, tenant=tenant, payment_id=payment.id, plan_id=plan_id,
-            payload={"amount_minor": payment.amount_received, "currency": payment.currency},
+            payload=payload,
             connector_mode=cfg.connector_mode, status="queued", step="order", cycle=0, created_at=now(),
         ).on_conflict_do_nothing(index_elements=[Run.tenant, Run.payment_id]).returning(Run.id)
         run_id = session.scalar(statement)

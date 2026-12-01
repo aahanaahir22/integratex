@@ -106,6 +106,7 @@ jobs:
       IX_LOCAL_SIGNING_KEY: ci_disposable_fixture_only_never_reuse
       IX_CONNECTOR_MODE: stub
       IX_INTEGRATION: '1'
+      IX_TRACE_CONSOLE: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -126,6 +127,8 @@ jobs:
           worker=$!
           trap 'kill "$api" "$dispatcher" "$worker" 2>/dev/null || true' EXIT
           curl --fail --silent --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/ready
+          run_id=$(python -m scripts.local_fixture send | python -c 'import ast,sys; print(ast.literal_eval(sys.stdin.read())["runId"])')
+          python -m scripts.verify_trace "$run_id" /tmp/ix-ci/{api,outbox,worker}.log
           python -m pytest -q tests/test_runtime_compiler.py tests/test_runtime_http.py
           kill -TERM "$worker"
           wait "$worker"

@@ -47,7 +47,7 @@ The runtime's compiler builds typed plans for a bounded set of Stripe, PostgreSQ
 | Versioned contracts, dependencies and evidence | [Managed compiler](backend/app/runtime_compiler.py) |
 | PostgreSQL state and database-enforced idempotency | [Runtime data models](backend/app/runtime_models.py) |
 | Concurrent delivery, broker interruption, approval and trace checks | [HTTP acceptance tests](backend/tests/test_runtime_http.py) |
-| Outbox age, retries, run states, and acknowledgment latency | [Operations metrics](docs/MANAGED_RUNTIME.md#observe-the-runtime) |
+| Outbox age, retries, acknowledgment latency, and end-to-end trace | [Runtime observability](docs/MANAGED_RUNTIME.md#observe-the-runtime) |
 | Keyboard and mobile checks, authenticated browser walkthrough | [Browser tests](frontend/tests/workflow.spec.ts) |
 | Reproducible HTTP benchmarks and results | [Benchmark program](backend/scripts/benchmark.py) · [Results](docs/BENCHMARKS.md) |
 

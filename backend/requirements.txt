@@ -12,3 +12,4 @@ pytest==8.4.1
 stripe==12.5.0
 PyJWT[crypto]==2.10.1
 prometheus-client==0.22.1
+opentelemetry-exporter-otlp-proto-http==1.44.0
