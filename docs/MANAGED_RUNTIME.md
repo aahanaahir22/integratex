@@ -74,6 +74,35 @@ From `frontend/`, run `npm ci` and `VITE_RUNTIME_UI=true VITE_RUNTIME_FAULTS=tru
 | `GET /api/runtime/operations` | Status counts, outbox depth and age, retries, stuck approvals |
 | `GET /ready` | Schema access, Redis connection and recent dispatcher and worker heartbeats |
 
+## Observe the runtime
+
+The authenticated `GET /api/runtime/operations` endpoint returns current counts by state, persisted retries, approvals waiting longer than ten minutes, and outbox depth and oldest due age. The same organization-scoped snapshot is available in Prometheus exposition format at `GET /api/runtime/operations/metrics`. The API requires a bearer token with an organization claim. Use the same loopback or private path as the operator console.
+
+| Series | How to interpret it |
+|---|---|
+| `integratex_stripe_ack_seconds` | API-process histogram grouped by accepted, duplicate, or unavailable outcomes for the configured Stripe intake organization. It measures handler time through durable intake. Samples reset when the API process restarts. Historical client-observed benchmark timings use a different measurement boundary. |
+| `integratex_outbox_depth` and `integratex_outbox_oldest_due_seconds` | Queue depth includes future-scheduled retries. Age measures how long the oldest row has been due and stays zero if none are due. |
+| `integratex_runs{status="failed"}` and `integratex_runs{status="review"}` | Current runs stopped by a terminal error or requiring human review. Inspect the persisted receipt and reason before taking action. |
+| `integratex_recorded_retries` and `integratex_stuck_approvals` | Persisted retry attempts and pending approvals older than ten minutes. These values are snapshots of stored state. |
+
+For a disposable local run, use the development token helper inside the Compose network:
+
+```bash
+docker compose exec -T backend python -m scripts.local_fixture token |
+  awk '{print "Authorization: Bearer " $0}' |
+  curl -fsS -H @- http://127.0.0.1:8000/api/runtime/operations/metrics
+```
+
+Find the run ID in the authenticated console. Search service logs for it to follow `stripe_intake` in the API, `outbox_dispatched` in the dispatcher, and `workflow_event` records in the worker. Dispatch logs describe attempts. The persisted receipt is the source of truth for the resulting state. IDs belong in logs and receipts, so they are absent from metric labels.
+
+### Trace an accepted webhook
+
+Set `IX_TRACE_CONSOLE=1` on the API, dispatcher, and worker for a disposable trace check. For a private OpenTelemetry collector, set `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` to its full HTTP trace endpoint, including `/v1/traces`. With both variables unset, span export is disabled.
+
+Send one signed local fixture. Inspect the `stripe.intake`, `outbox.dispatch`, and `workflow.execute` parent chain using the fixture's run ID. Intake generates its own context and saves it inside the run payload. The dispatcher passes a child context in the Celery message headers. A later dispatch after approval or retry can extend the same trace while preserving the recorded state in PostgreSQL. The console export includes span names, timing, and the workflow's correlation ID. It excludes webhook bodies, tokens, contact fields, and exception text.
+
+CI verifies the parent chain across three processes from their console span logs. Trace-enabled dispatch performs one additional batched context lookup, so compare throughput with the same tracing configuration. The published benchmark predates trace instrumentation.
+
 ## Staging configuration and operations
 
 1. Use an authorized private PostgreSQL instance and Redis broker. Run the migration as a release job, then start the API, dispatcher, and worker separately. Configure TLS ingress, request rate limits, and separate service credentials. Start with the development Compose resource settings as a sizing reference and measure the staging workload.

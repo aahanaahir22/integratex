@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from prometheus_client.parser import text_string_to_metric_families
 from redis import Redis
 from sqlalchemy import func, select
 
@@ -126,6 +127,49 @@ def test_rejection_and_tenant_isolation(client):
     assert decide(client, run_id, "approved").status_code == 409
     waiting(client, run_id, "rejected")
     assert applied(run_id) == set()
+
+
+def test_late_delivery_preserves_a_rejected_run(client):
+    name = uuid4().hex
+    assert post(client, name, timestamp=int(time.time()) - 3600).status_code == 400
+    intake = post(client, name)
+    assert intake.status_code == 202
+    run_id = intake.json()["runId"]
+    older = post(client, name, event=f"evt_{name}_created", event_type="payment_intent.created")
+    assert older.status_code == 200 and older.json() == {"status": "ignored"}
+    waiting(client, run_id)
+    assert decide(client, run_id, "rejected").status_code == 200
+    before = waiting(client, run_id, "rejected")
+
+    late = post(client, name, event=f"evt_{name}_late")
+    assert late.status_code == 200
+    assert late.json() == {"status": "duplicate", "runId": run_id}
+    assert waiting(client, run_id, "rejected") == before
+    assert applied(run_id) == set()
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(Order).where(Order.run_id == run_id)) == 1
+        assert db.scalar(select(func.count()).select_from(Delivery).where(Delivery.run_id == run_id)) == 2
+
+
+def test_metrics_require_authentication_and_isolate_tenants(client):
+    path = f"{BASE}/operations/metrics"
+    assert client.get(path).status_code == 401
+    run_id = create(client)
+    waiting(client, run_id)
+    response = client.get(path, headers=auth("auditor"))
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["content-type"].startswith("text/plain")
+    values = {(s.name, tuple(s.labels.items())): s.value
+              for family in text_string_to_metric_families(response.text) for s in family.samples}
+    assert values["integratex_runs", (("status", "waiting_approval"),)] >= 1
+    assert values["integratex_stripe_ack_seconds_count", (("result", "accepted"),)] >= 1
+    other = client.get(path, headers=auth("auditor", "unrelated"))
+    assert other.status_code == 200
+    samples = [s for family in text_string_to_metric_families(other.text) for s in family.samples]
+    assert samples and all(s.value == 0 for s in samples)
+    assert "integratex_stripe_ack_seconds" not in other.text
+    assert run_id not in response.text
 
 
 @pytest.mark.parametrize(("fault", "state", "expected"), [

@@ -19,6 +19,7 @@ from .runtime_compiler import REGISTRY
 from .runtime_config import settings
 from .runtime_connectors import ConnectorFailure, apply_effect, effect_exists, proposal
 from .runtime_models import Approval, Attempt, Event, Order, Outbox, Plan, Run, StubFault, now
+from .runtime_tracing import traceparent, tracer, workflow_span
 
 logger = logging.getLogger(__name__)
 @heartbeat_sent.connect
@@ -61,9 +62,17 @@ def dispatch_batch(batch_size: int = 32) -> int:
             Outbox.due_at <= now(),
             (Outbox.queue_lease_until.is_(None) | (Outbox.queue_lease_until <= now())),
         ).order_by(Outbox.due_at).limit(batch_size).with_for_update(skip_locked=True)).all()
+        parents = {}
+        if rows and tracer("dispatcher") is not None:
+            parents = dict(session.execute(select(Run.id, Run.payload["_traceparent"].as_string())
+                                           .where(Run.id.in_([row.run_id for row in rows]))).all())
         for item in rows:
             item.queue_lease_until = now() + timedelta(seconds=15)
-            execute_run.apply_async(args=[item.run_id], retry=False)
+            with workflow_span("dispatcher", "outbox.dispatch", parent=parents.get(item.run_id), run_id=item.run_id) as span:
+                parent = traceparent() if span is not None else None
+                options = {"headers": {"traceparent": parent}} if parent else {}
+                execute_run.apply_async(args=[item.run_id], retry=False, **options)
+            logger.info("outbox_dispatched run_id=%s", item.run_id)
         return len(rows)
 
 
@@ -191,6 +200,12 @@ def process(session: Session, run: Run, attempt: Attempt, interrupted: bool) -> 
 
 @celery_app.task(name="integratex.execute_run", acks_late=True, reject_on_worker_lost=True, ignore_result=True)
 def execute_run(run_id: str) -> None:
+    parent = (execute_run.request.headers or {}).get("traceparent")
+    with workflow_span("worker", "workflow.execute", parent=parent, run_id=run_id):
+        execute_claims(run_id)
+
+
+def execute_claims(run_id: str) -> None:
     lock_id = int.from_bytes(hashlib.sha256(run_id.encode()).digest()[:8], "big", signed=True)
     with engine.connect() as connection:
         locked = connection.scalar(text("SELECT pg_try_advisory_lock(:k)"), {"k": lock_id})

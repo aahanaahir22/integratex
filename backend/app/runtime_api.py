@@ -12,6 +12,7 @@ import jwt
 import stripe
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field, ValidationError
+from prometheus_client import CONTENT_TYPE_LATEST
 from redis import Redis
 from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
@@ -21,7 +22,9 @@ from sqlalchemy.orm import Session
 from .database import get_session
 from .runtime_compiler import FLAGSHIP, UnsupportedPlan, compile_plan, persist_plan
 from .runtime_config import settings
+from .runtime_metrics import STRIPE_ACK, render_metrics
 from .runtime_models import Approval, Attempt, Delivery, Event, Order, Outbox, Plan, Run, StubFault, now
+from .runtime_tracing import traceparent, workflow_span
 from .runtime_worker import record, schedule, stop
 
 router = APIRouter(prefix="/api/runtime")
@@ -107,17 +110,26 @@ async def stripe_webhook(
     except (AttributeError, TypeError, ValidationError):
         raise HTTPException(422, "Invalid payment intent") from None
     from starlette.concurrency import run_in_threadpool
-    try:
-        result = await run_in_threadpool(accept_payment, session, event_id, payment)
-    except SQLAlchemyError:
-        raise HTTPException(503, "Durable intake unavailable") from None
+    with workflow_span("api", "stripe.intake") as span:
+        try:
+            result = await run_in_threadpool(
+                accept_payment, session, event_id, payment, traceparent() if span is not None else None,
+            )
+        except SQLAlchemyError:
+            STRIPE_ACK.labels("unavailable").observe(perf_counter() - started)
+            raise HTTPException(503, "Durable intake unavailable") from None
+        if span is not None:
+            span.set_attribute("integratex.run_id", result["runId"])
+            span.set_attribute("integratex.intake_result", result["status"])
+    elapsed = perf_counter() - started
+    STRIPE_ACK.labels(result["status"]).observe(elapsed)
     response.status_code = 202 if result["status"] == "accepted" else 200
     logger.info("stripe_intake run_id=%s status=%s duration_ms=%.2f",
-                result["runId"], result["status"], (perf_counter() - started) * 1000)
+                result["runId"], result["status"], elapsed * 1000)
     return result
 
 
-def accept_payment(session: Session, event_id: str, payment: Payment) -> dict:
+def accept_payment(session: Session, event_id: str, payment: Payment, parent: str | None = None) -> dict:
     cfg = settings()
     tenant = cfg.stripe_tenant
     with session.begin():
@@ -128,9 +140,12 @@ def accept_payment(session: Session, event_id: str, payment: Payment) -> dict:
             return {"status": "duplicate", "runId": delivery.run_id}
         proposed = "run_" + uuid4().hex
         plan_id = persist_plan(session, tenant, compile_plan(FLAGSHIP))
+        payload = {"amount_minor": payment.amount_received, "currency": payment.currency}
+        if parent:
+            payload["_traceparent"] = parent
         statement = insert(Run).values(
             id=proposed, tenant=tenant, payment_id=payment.id, plan_id=plan_id,
-            payload={"amount_minor": payment.amount_received, "currency": payment.currency},
+            payload=payload,
             connector_mode=cfg.connector_mode, status="queued", step="order", cycle=0, created_at=now(),
         ).on_conflict_do_nothing(index_elements=[Run.tenant, Run.payment_id]).returning(Run.id)
         run_id = session.scalar(statement)
@@ -254,19 +269,33 @@ def set_fault(run_id: str, scenario: Literal["rate-limit", "rate-limit-persisten
     return {"scenario": scenario}
 
 
-@router.get("/operations")
-def operations(who: Principal = Depends(identity), session: Session = Depends(get_session)):
+def operations_snapshot(session: Session, tenant: str) -> dict:
     threshold = now() - timedelta(minutes=10)
-    status_counts = dict(session.execute(select(Run.status, func.count()).where(Run.tenant == who.org_id)
+    status_counts = dict(session.execute(select(Run.status, func.count()).where(Run.tenant == tenant)
                                         .group_by(Run.status)).all())
     queue_count, oldest = session.execute(select(func.count(), func.min(Outbox.due_at)).join(
-        Run, Run.id == Outbox.run_id).where(Run.tenant == who.org_id)).one()
+        Run, Run.id == Outbox.run_id).where(Run.tenant == tenant)).one()
     stuck = session.scalar(select(func.count()).select_from(Approval).join(Run, Run.id == Approval.run_id)
-                           .where(Run.tenant == who.org_id, Approval.status == "pending", Approval.created_at < threshold))
+                           .where(Run.tenant == tenant, Approval.status == "pending", Approval.created_at < threshold))
     retries = session.scalar(select(func.count()).select_from(Attempt).join(Run, Run.id == Attempt.run_id)
-                             .where(Run.tenant == who.org_id, Attempt.status == "retry"))
+                             .where(Run.tenant == tenant, Attempt.status == "retry"))
     return {"counts": status_counts, "queueDepth": queue_count, "retries": retries, "stuckApprovals": stuck,
             "oldestDueSeconds": max(0, (now() - oldest).total_seconds()) if oldest else 0}
+
+
+@router.get("/operations")
+def operations(who: Principal = Depends(identity), session: Session = Depends(get_session)):
+    return operations_snapshot(session, who.org_id)
+
+
+@router.get("/operations/metrics", response_class=Response)
+def metrics(who: Principal = Depends(identity), session: Session = Depends(get_session)) -> Response:
+    snapshot = operations_snapshot(session, who.org_id)
+    return Response(
+        render_metrics(snapshot, include_intake=who.org_id == settings().stripe_tenant),
+        media_type=CONTENT_TYPE_LATEST,
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 def dependency_status(session: Session) -> None:

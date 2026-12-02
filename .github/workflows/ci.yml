@@ -6,6 +6,27 @@ on:
   pull_request:
 
 jobs:
+  secret-scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan Git history with redacted results
+        run: |
+          scan_dir=$(mktemp -d)
+          base=https://github.com/gitleaks/gitleaks/releases/download/v8.24.3
+          curl -fsSL "$base/gitleaks_8.24.3_linux_x64.tar.gz" -o "$scan_dir/gitleaks_8.24.3_linux_x64.tar.gz"
+          curl -fsSL "$base/gitleaks_8.24.3_checksums.txt" -o "$scan_dir/checksums.txt"
+          (
+            cd "$scan_dir"
+            awk '$2=="gitleaks_8.24.3_linux_x64.tar.gz"' checksums.txt | sha256sum --check --strict
+            tar -xzf gitleaks_8.24.3_linux_x64.tar.gz gitleaks
+          )
+          "$scan_dir/gitleaks" git --redact=100 --no-banner --log-opts="--all"
+
   backend:
     runs-on: ubuntu-latest
     defaults:
@@ -18,10 +39,19 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: backend/requirements.txt
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt pytest-cov==6.2.1
       # Invoking pytest as a module keeps the backend working directory on
       # sys.path consistently across local environments and GitHub runners.
-      - run: python -m pytest -q
+      - run: python -m pytest -q --cov=app --cov-report=term --cov-report=xml
+      - name: Publish backend unit coverage
+        run: |
+          printf '## Backend unit coverage\n\nThe managed runtime integration suite runs separately.\n\n' >> "$GITHUB_STEP_SUMMARY"
+          coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backend-unit-coverage
+          path: backend/coverage.xml
+          if-no-files-found: error
 
   frontend:
     runs-on: ubuntu-latest
@@ -76,6 +106,7 @@ jobs:
       IX_LOCAL_SIGNING_KEY: ci_disposable_fixture_only_never_reuse
       IX_CONNECTOR_MODE: stub
       IX_INTEGRATION: '1'
+      IX_TRACE_CONSOLE: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -96,6 +127,8 @@ jobs:
           worker=$!
           trap 'kill "$api" "$dispatcher" "$worker" 2>/dev/null || true' EXIT
           curl --fail --silent --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/ready
+          run_id=$(python -m scripts.local_fixture send | python -c 'import ast,sys; print(ast.literal_eval(sys.stdin.read())["runId"])')
+          python -m scripts.verify_trace "$run_id" /tmp/ix-ci/{api,outbox,worker}.log
           python -m pytest -q tests/test_runtime_compiler.py tests/test_runtime_http.py
           kill -TERM "$worker"
           wait "$worker"
