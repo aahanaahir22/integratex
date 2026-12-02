@@ -13,7 +13,6 @@ export default defineConfig(({ mode }) => {
         output: {
           manualChunks: {
             react: ['react', 'react-dom'],
-            motion: ['framer-motion'],
             icons: ['lucide-react'],
           },
         },
