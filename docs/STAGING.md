@@ -4,6 +4,16 @@ Use an authorized Docker host with persistent disk. For direct HTTPS, use a Linu
 
 The [staging overlay](../docker-compose.staging.yml) adds HTTPS for the signed Stripe webhook. The API and operator console use loopback ports 8000 and 5173. Use a trusted SSH connection to reach the console remotely. PostgreSQL and Redis use private container networking. Caddy persists its certificate state and serves only the Stripe POST route on the public hostname.
 
+## Verify before a production rollout
+
+This runbook uses Stripe sandbox events. The current webhook rejects live Stripe events. Keep the sandbox deployment and its provider credentials separate from a customer deployment.
+
+- Run the [staging fixture workflow](../.github/workflows/workflow-receipt.yml) on the release candidate. It tests ingress, access control, restart, replay, and backup restore in a disposable environment.
+- On the authorized staging host, verify a signed sandbox payment, approval, provider readbacks, and replay. Repeat health and receipt checks after a host reboot, and time recovery.
+- Monitor the public HTTPS path and the authenticated runtime separately. Check private readiness, dispatcher and worker heartbeats, and the age of pending work. Test one alert end to end and record who responds.
+- Record the monitoring interval, observation window, pass count, missed samples, and the source of inconclusive responses. A periodic probe establishes reachability at the times sampled. A signed workflow check provides separate evidence that intake and execution worked.
+- Before accepting customer traffic, validate live-provider configuration, tenant-scoped credentials, rollback, and access in a separately authorized release.
+
 ## Configure the host
 
 Set these values in a file owned by the deployment operator outside the checkout with mode `0600`. Use a new hex password from `openssl rand -hex 32` for the PostgreSQL volume. On an existing volume, change the database role and its application configuration together if rotating the password. Keep the file contents and rendered Compose configuration out of deployment logs.

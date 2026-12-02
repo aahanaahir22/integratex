@@ -65,10 +65,10 @@ PY
 }
 
 wait_for_approval() {
-  local run_id="$1" state
+  local run_id="$1" database="${2:-integratex}" state
   [[ "$run_id" =~ ^run_[0-9a-f]{32}$ ]]
   for attempt in {1..40}; do
-    state=$("${compose[@]}" exec -T postgres psql -U integratex -d integratex -Atc \
+    state=$("${compose[@]}" exec -T postgres psql -U integratex -d "$database" -Atc \
       "SELECT r.status || ':' || a.status || ':' ||
        (SELECT count(*) FROM ix_orders WHERE run_id = r.id) || ':' ||
        (SELECT count(*) FROM ix_stub_effects WHERE run_id = r.id)
@@ -84,6 +84,7 @@ wait_for_approval() {
 
 wait_ready
 expect_http 400 "${edge[@]}" --header 'Stripe-Signature: invalid' --data-binary '{}' "$webhook"
+jq -e '.detail == "Invalid Stripe event or signature"' "$scratch/body.json" >/dev/null
 expect_http 404 "${edge[@]}" 'https://localhost/ready'
 expect_http 404 "${edge[@]}" 'https://localhost/api/runtime/operations'
 expect_http 404 "${edge[@]}" 'https://localhost/?runtime'
@@ -104,6 +105,15 @@ submit_fixture 202 staging_second
 second_run=$(jq -er 'select(.status == "accepted").runId' "$scratch/body.json")
 [[ "$first_run" != "$second_run" ]]
 wait_for_approval "$second_run"
+
+# Restore into a separate database inside the disposable fixture project.
+# The API keeps using the original database throughout the drill.
+"${compose[@]}" exec -T postgres pg_dump -U integratex -d integratex --format=custom --no-owner --no-privileges > "$scratch/staging.dump"
+"${compose[@]}" exec -T postgres createdb -U integratex integratex_restore
+"${compose[@]}" exec -T postgres pg_restore -U integratex -d integratex_restore \
+  --no-owner --no-privileges --exit-on-error --single-transaction < "$scratch/staging.dump"
+wait_for_approval "$first_run" integratex_restore
+wait_for_approval "$second_run" integratex_restore
 
 # This confirms run-level correlation without copying the logs or public payloads into the summary.
 "${compose[@]}" logs --no-color backend worker > "$scratch/runtime.log"
@@ -140,6 +150,7 @@ cat >> "${GITHUB_STEP_SUMMARY}" <<'SUMMARY'
 - The HTTPS edge accepted signed fixture traffic and rejected an invalid signature. The test trusted Caddy's runner-local CA.
 - The public edge hid receipts, approval, operations, and the console. The private API rejected unauthenticated receipt and approval requests.
 - A pending run retained one order and zero connector effects across restart. Replaying the signed fixture returned the original run. A new run reached approval after restart.
+- A PostgreSQL backup restored to a separate database. Both fixture runs retained one order each, pending approvals, and zero connector effects in the restored database.
 - Intake and worker logs were correlated by run ID.
 - Behind a tunnel, the loopback HTTP ingress kept the same allowlist and replay behavior. CI emulated the tunnel hop and checked Docker port bindings.
 
