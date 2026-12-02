@@ -1,11 +1,12 @@
 import { useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { Box, FileText, GitBranch, ShieldCheck, Wrench } from 'lucide-react'
+import { evidence } from '../evidence'
 
 const stations = [
   { label: 'Payment', title: 'Sample Stripe payment', icon: Box },
   { label: 'Workflow', title: 'Review the workflow', icon: GitBranch },
   { label: 'Approval', title: 'Review the HubSpot update', icon: ShieldCheck },
-  { label: 'Recovery', title: 'Test a failure or duplicate', icon: Wrench },
+  { label: 'Retry & replay', title: 'Try a failure or replay', icon: Wrench },
   { label: 'Receipt', title: 'Simulated execution receipt', icon: FileText },
 ] as const
 
@@ -99,9 +100,8 @@ function simulate(run: Run, action: Action): Run {
 
 function Receipt({ run }: { run: Run }) {
   const completed = run.stage === receiptStep
-  const crm = run.decision === 'rejected' ? 'Skipped' : completed ? `Recorded ${paymentId(run)}` : run.decision === 'approved' ? 'Approved · awaiting execution' : 'Pending approval'
+  const crm = run.decision === 'rejected' ? 'Rejected · skipped' : completed ? 'Approved · updated' : run.decision === 'approved' ? 'Approved · awaiting execution' : 'Pending approval'
   const slack = run.decision === 'rejected' ? 'Skipped' : completed ? '1 sent' : run.decision === 'pending' ? 'Waiting for approval' : 'Waiting for the HubSpot update'
-  const recovery = run.rateLimited ? completed ? 'Rate limited once · retry succeeded' : 'Rate-limit test selected' : 'No rate limit simulated'
 
   return (
     <>
@@ -109,12 +109,32 @@ function Receipt({ run }: { run: Run }) {
         <div><dt>Order</dt><dd>1 created</dd></div>
         <div><dt>HubSpot update</dt><dd>{crm}</dd></div>
         <div><dt>Slack notification</dt><dd>{slack}</dd></div>
-        <div><dt>Retry</dt><dd>{recovery}</dd></div>
-        <div><dt>Duplicate delivery</dt><dd>{run.duplicate ? 'Recognized · existing order reused' : 'No duplicate resent'}</dd></div>
+        {run.rateLimited && <div><dt>Retry</dt><dd>{completed ? 'Rate limited once · retry succeeded' : 'Rate-limit test selected'}</dd></div>}
+        {run.duplicate && <div><dt>Duplicate delivery</dt><dd>Recognized · existing order reused</dd></div>}
       </dl>
-      <h3>Run timeline</h3>
-      <ol className="tour-timeline">{run.timeline.map((entry) => <li key={entry}>{entry}</li>)}</ol>
+      <details className="tour-details">
+        <summary>Timeline and run identifiers</summary>
+        <dl className="tour-identifiers">
+          <div><dt>Payment ID</dt><dd><code>{paymentId(run)}</code></dd></div>
+          <div><dt>Order ID</dt><dd><code>ORD-{runLabel(run)}</code></dd></div>
+        </dl>
+        <ol className="tour-timeline">{run.timeline.map((entry) => <li key={entry}>{entry}</li>)}</ol>
+      </details>
     </>
+  )
+}
+
+function ReceiptEvidence() {
+  return (
+    <section className="tour-backend" aria-labelledby="receipt-backend-title">
+      <h2 id="receipt-backend-title">How the backend handles this</h2>
+      <ul>
+        <li><strong>Duplicate payments.</strong> PostgreSQL keeps one order per payment per tenant. A replay returns the existing run.</li>
+        <li><strong>Approval gate.</strong> The worker applies the approved HubSpot change before it sends the Slack notification.</li>
+        <li><strong>Rate limits.</strong> The worker schedules a retry for transient connector errors and honors the provider’s retry delay within the retry policy.</li>
+      </ul>
+      <a href={evidence.sandbox}>Read the redacted Mac sandbox receipt</a>
+    </section>
   )
 }
 
@@ -169,10 +189,11 @@ export function FactoryExperience() {
           <h1 id="station-title" ref={heading} tabIndex={-1}>{station.title}</h1>
 
           {current === 0 && <>
-            <p>The sample payment has arrived. IntegrateX created one order and paused before changing the customer record.</p>
+            <p>The sample payment created one PostgreSQL order. The HubSpot update and Slack notification require approval.</p>
             <dl className="tour-facts">
               <div><dt>Stripe test payment</dt><dd>{sample.amount} <small>· {paymentId(run)}</small></dd></div>
               <div><dt>Order</dt><dd>1 created <small>· ORD-{runLabel(run)}</small></dd></div>
+              <div><dt>HubSpot update</dt><dd>{run.decision === 'pending' ? 'Pending approval' : run.decision === 'approved' ? 'Approved' : 'Rejected'}</dd></div>
             </dl>
             {reviewing === null && <button className="tour-primary" onClick={() => dispatch({ type: 'advance', from: 0 })}>Review the workflow</button>}
           </>}
@@ -180,7 +201,7 @@ export function FactoryExperience() {
           {current === 1 && <>
             <p>One payment starts one run. The HubSpot change needs approval before the Slack notification can be sent.</p>
             <ol className="tour-route">
-              <li>Stripe payment</li><li>Create order</li><li>HubSpot approval</li><li>Execution receipt</li>
+              <li>Stripe payment</li><li>PostgreSQL order</li><li>HubSpot approval</li><li>Slack notification</li><li>Execution receipt</li>
             </ol>
             <details className="tour-details">
               <summary>API documentation and technical details</summary>
@@ -222,7 +243,7 @@ export function FactoryExperience() {
                 </div>}
                 <div>
                   <button className="tour-secondary" aria-disabled={run.duplicate} onClick={() => dispatch({ type: 'resend' })}>Resend this payment</button>
-                  <p role="status">{run.duplicate ? 'Duplicate recognized. This run still has one order.' : 'Deliver the same payment again to see the existing order reused.'}</p>
+                  <p role="status">{run.duplicate ? 'Duplicate recognized. This run still has one order.' : 'Deliver the same payment again to reuse the original run and order.'}</p>
                 </div>
               </div>
               <button className="tour-primary" onClick={() => dispatch({ type: 'finish' })}>View receipt</button>
@@ -232,15 +253,17 @@ export function FactoryExperience() {
           {current === receiptStep && <>
             <p>{complete ? 'This receipt records the choices and results from your sample run.' : 'This run is still in progress. The receipt shows what has happened so far.'}</p>
             <Receipt run={run} />
-            {complete && <div className="tour-actions">
-              <button className="tour-primary" onClick={restart}>Start over</button>
-              <a className="tour-text-link" href="#engineering-evidence">View engineering evidence</a>
-            </div>}
+            {complete && <button className="tour-primary" onClick={restart}>Start over</button>}
           </>}
 
           {reviewing !== null && <button className="tour-primary" onClick={() => setReviewing(null)}>
             {complete ? 'Back to receipt' : `Continue to ${stations[run.stage].label.toLowerCase()}`}
           </button>}
+
+          {current === receiptStep && <>
+            <div className="tour-utilities"><a className="tour-text-link" href="#engineering-evidence">View engineering evidence</a></div>
+            <ReceiptEvidence />
+          </>}
 
           {current !== receiptStep && reviewing === null && <div className="tour-utilities">
             <button className="tour-link-button" onClick={() => setReviewing(receiptStep)}>Check run so far</button>
