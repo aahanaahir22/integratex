@@ -1,4 +1,4 @@
-import { ArrowDown, Asterisk, Box, Factory, ScanLine } from 'lucide-react'
+import { ArrowDown, Asterisk, Box, ScanLine } from 'lucide-react'
 import { motion, useReducedMotion } from 'framer-motion'
 
 const beltWords = ['PAYMENT', 'ORDER', 'APPROVAL', 'RECOVERY', 'RECEIPT']
@@ -10,7 +10,7 @@ export function Intro({ onEnter }: { onEnter: () => void }) {
     <main className="factory-intro">
       <div className="intro-safety-stripe" aria-hidden="true" />
       <header className="factory-intro-head">
-        <span><Factory size={16} aria-hidden="true" /> IntegrateX Data Factory</span>
+        <span><img src={`${import.meta.env.BASE_URL}integratex-icon.svg`} width={24} height={24} alt="" /> IntegrateX Data Factory</span>
         {import.meta.env.VITE_RUNTIME_UI === 'true' && <a href="?runtime">Open authenticated runtime</a>}
       </header>
 
