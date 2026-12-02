@@ -1,5 +1,5 @@
 import { useLayoutEffect, useReducer, useRef, useState } from 'react'
-import { Box, Factory, FileText, GitBranch, ShieldCheck, Wrench } from 'lucide-react'
+import { Box, FileText, GitBranch, ShieldCheck, Wrench } from 'lucide-react'
 
 const stations = [
   { label: 'Payment', title: 'Sample Stripe payment', icon: Box },
@@ -139,7 +139,7 @@ export function FactoryExperience() {
   return (
     <main className="factory-workspace" id="sample-workflow">
       <header className="tour-cap">
-        <span className="tour-brand"><Factory size={20} aria-hidden="true" /> Integrate<b>X</b> <span>Data Factory</span></span>
+        <span className="tour-brand"><img src={`${import.meta.env.BASE_URL}integratex-icon.svg`} width={24} height={24} alt="" /> Integrate<b>X</b> <span>Data Factory</span></span>
         <span className="tour-mode">Simulated workflow</span>
       </header>
 
