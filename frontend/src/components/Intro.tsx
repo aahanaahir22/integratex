@@ -14,19 +14,22 @@ export function Intro({ onEnter }: { onEnter: () => void }) {
         {import.meta.env.VITE_RUNTIME_UI === 'true' && <a href="?runtime">Open authenticated runtime</a>}
       </header>
 
-      <div className="intro-wordmark" aria-hidden="true">
-        <span>INTEGRATE</span><b>X</b>
-      </div>
-
       <div className="intro-floor">
         <div className="intro-manifest">
-          <h1>Messy requests <em>go in.</em></h1>
-          <p>Follow a Stripe test payment as IntegrateX creates one order, asks before updating HubSpot, and records what happened.</p>
+          <p className="intro-tagline">Messy requests go in.</p>
+          <h1><span>One payment.</span> <span>One order.</span> <em>Every decision recorded.</em></h1>
+          <p className="intro-summary">Follow a Stripe test payment as IntegrateX creates a PostgreSQL order, asks before updating HubSpot, and records the outcome.</p>
           <div className="intro-start">
             <span>Simulated data · No login</span>
-            <button className="tour-primary" onClick={onEnter}>Run the sample workflow</button>
-            <a className="tour-text-link" href="#engineering-evidence">View engineering evidence <ArrowDown size={16} aria-hidden="true" /></a>
+            <div className="tour-actions">
+              <button className="tour-primary" onClick={onEnter}>Run the sample workflow</button>
+              <a className="tour-text-link" href="#engineering-evidence">View engineering evidence <ArrowDown size={16} aria-hidden="true" /></a>
+            </div>
           </div>
+          <a className="intro-proof" href="#engineering-evidence">
+            <small>Local benchmark · Connector stubs</small>
+            <strong>1,000 test deliveries → 100 PostgreSQL orders</strong>
+          </a>
         </div>
 
         <div className="intro-machine" aria-hidden="true">

@@ -33,19 +33,23 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 4px sol
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* Factory entrance */
-.factory-intro { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; min-height: min(100svh, 54rem); background: var(--acid); }
+.factory-intro { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; min-height: min(100svh, 50rem); background: var(--acid); }
 .intro-safety-stripe { position: absolute; z-index: -1; width: 36vw; height: 150%; right: -10vw; top: -20%; background: repeating-linear-gradient(135deg, var(--ink) 0 32px, var(--acid) 32px 64px); transform: rotate(8deg); opacity: .07; }
 .factory-intro-head, .tour-cap { min-height: 3.25rem; padding: .6rem clamp(1rem, 5vw, 5rem); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; border-bottom: 2px solid var(--ink); font: 600 .85rem var(--mono); }
 .factory-intro-head span, .tour-brand { display: inline-flex; align-items: center; gap: .55rem; }
 .factory-intro-head a { color: inherit; }
-.intro-wordmark { display: flex; align-items: center; justify-content: center; padding: 2rem 1.25rem 1rem; font: clamp(2.9rem, 12.5vw, 12rem)/.8 var(--display); letter-spacing: -.09em; white-space: nowrap; text-transform: uppercase; }
-.intro-wordmark b { flex: none; display: grid; place-items: center; width: 1em; aspect-ratio: 1; margin-left: .075em; padding-right: .07em; background: var(--orange); color: var(--paper); border: clamp(3px, .45vw, 7px) solid var(--ink); border-radius: 50%; box-shadow: clamp(4px, 1vw, 14px) clamp(4px, 1vw, 14px) 0 var(--blue); font: inherit; transform: rotate(-7deg); }
-.intro-floor { width: min(100%, 89rem); margin: auto; padding: 2.3rem clamp(1.25rem, 6vw, 6rem) 3.5rem; display: grid; grid-template-columns: 1fr minmax(19rem, 1fr); align-items: center; gap: clamp(2rem, 7vw, 7rem); }
-.intro-manifest h1 { max-width: 12ch; margin: 0 0 .8rem; font: clamp(2.25rem, 5vw, 4.9rem)/.95 var(--display); letter-spacing: -.055em; text-transform: uppercase; }
+.intro-floor { width: min(100%, 89rem); margin: auto; padding: clamp(2rem, 4vw, 4rem) clamp(1rem, 5vw, 5rem); display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: center; gap: clamp(2rem, 5vw, 5rem); }
+.intro-tagline { margin: 0 0 .75rem; font: 600 .82rem/1.4 var(--mono); text-transform: uppercase; }
+.intro-manifest h1 { margin: 0 0 1rem; font: clamp(2rem, 3.9vw, 4rem)/1.02 var(--display); letter-spacing: -.055em; }
+.intro-manifest h1 :is(span, em) { display: block; }
 .intro-manifest h1 em { color: var(--blue); font-style: normal; }
-.intro-manifest p { max-width: 33rem; margin: 0; font-size: clamp(1rem, 2.1vw, 1.35rem); font-weight: 650; line-height: 1.45; }
-.intro-start { margin-top: 1.25rem; display: flex; flex-direction: column; align-items: flex-start; gap: .75rem; }
-.intro-start > span { font: 600 .9rem var(--mono); }
+.intro-summary { max-width: 34rem; margin: 0; font-size: clamp(1rem, 1.6vw, 1.25rem); font-weight: 650; line-height: 1.45; }
+.intro-start { margin-top: 1.2rem; display: grid; gap: .6rem; }
+.intro-start > span { font: 600 .85rem var(--mono); }
+.intro-start .tour-primary { font-size: .9rem; }
+.intro-proof { display: grid; gap: .25rem; width: fit-content; margin-top: 1.4rem; padding: .55rem .8rem; border: 2px solid var(--ink); border-left: 5px solid var(--blue); background: var(--paper); color: inherit; text-decoration: none; line-height: 1.35; }
+.intro-proof small { font: 600 .73rem/1.35 var(--mono); }
+.intro-proof strong { text-decoration: underline; text-underline-offset: .2em; }
 .intro-machine { position: relative; width: min(100%,630px); height: 350px; margin: auto; border: 5px solid var(--ink); border-radius: 120px 120px 20px 20px; background: var(--blue); box-shadow: 17px 17px 0 var(--ink); }
 .machine-roof { position: absolute; left: 50%; top: -36px; width: 58%; height: 32px; transform: translateX(-50%); display: flex; justify-content: space-around; border: 4px solid var(--ink); background: var(--orange); }
 .machine-roof i { width: 8px; height: 100%; background: var(--ink); }
@@ -95,11 +99,11 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 4px sol
 .tour-facts small { font: 500 .78rem var(--mono); }
 .tour-results div { border-left-color: var(--orange); }
 .tour-proposal div:last-child { background: var(--green); }
-.tour-route { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 1rem 0; }
+.tour-route { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); margin: 1rem 0; }
 .tour-route li { display: flex; align-items: center; gap: .45rem; padding: .65rem; border: 2px solid var(--ink); background: var(--sky); font: 600 .875rem/1.4 var(--mono); counter-increment: route; }
 .tour-route li::before { content: counter(route); }
 .tour-route li:nth-child(3) { background: var(--pink); }
-.tour-route li:nth-child(4) { background: var(--green); }
+.tour-route li:last-child { background: var(--green); }
 .tour-details { margin-bottom: 1rem; border-bottom: 1px solid var(--ink); }
 .tour-details summary { width: fit-content; padding: .65rem .1rem; font-weight: 750; cursor: pointer; }
 .tour-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .85rem; }
@@ -115,7 +119,12 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 4px sol
 .tour-lab { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .65rem; }
 .tour-lab > div { padding: .9rem; margin-bottom: .95rem; border: 2px solid var(--ink); background: var(--cream); }
 .tour-lab p { margin: .55rem 0 0; }
-.tour-ticket h3 { margin: 1.2rem 0 .5rem; }
+.tour-identifiers { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; font: .85rem/1.45 var(--mono); }
+.tour-identifiers dd { margin: 0; }
+.tour-backend { margin-top: 1.35rem; padding-top: 1rem; border-top: 2px dashed var(--ink); }
+.tour-backend h2, .engineering-sandbox h3 { margin: 0 0 .5rem; font: 1.2rem/1.25 var(--display); }
+.tour-backend ul { margin: .5rem 0 .8rem; padding-left: 1.3rem; line-height: 1.55; }
+.tour-backend li + li { margin-top: .3rem; }
 .tour-timeline { margin: .65rem 0 1.2rem; padding-left: 1.5rem; line-height: 1.5; }
 .tour-timeline li + li { margin-top: .2rem; }
 
@@ -126,13 +135,14 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 4px sol
 .engineering-results li { display: grid; align-content: start; gap: .3rem; padding: 1rem; border: 2px solid var(--ink); background: var(--paper); line-height: 1.45; }
 .engineering-results strong { font: 1.15rem/1.2 var(--display); }
 .engineering-links { display: flex; flex-wrap: wrap; gap: .6rem 1.25rem; padding: 0; list-style: none; }
-.engineering-links a, .tour-details a { color: #1633b9; font-weight: 750; text-underline-offset: .17em; }
+.engineering-sandbox { margin-top: 1.25rem; padding: 1rem; border: 2px solid var(--ink); border-left: 5px solid var(--orange); background: var(--paper); }
+.engineering-evidence a, .tour-details a, .tour-backend a { color: #1633b9; font-weight: 750; text-underline-offset: .17em; }
 .data-factory-shell :is(a, button, summary):focus-visible, .tour-ticket h1:focus-visible { outline: 3px solid #1633b9; outline-offset: 3px; }
 .engineering-evidence:focus { outline: 3px solid #1633b9; outline-offset: -3px; }
 
 @media (max-width: 49rem) {
-  .intro-floor { grid-template-columns: 1fr; gap: 3.25rem; padding-top: 1.3rem; }
-  .intro-wordmark { padding-top: 1.65rem; }
+  .intro-floor { grid-template-columns: 1fr; gap: 3.4rem; padding-block: 1.5rem 3rem; }
+  .intro-manifest h1 { font-size: clamp(1.9rem, 7vw, 3.6rem); }
   .intro-machine { width: min(90%, 29rem); height: 16rem; }
   .wheel-one { width: 92px; height: 92px; }
   .wheel-two { width: 67px; height: 67px; }
@@ -141,7 +151,7 @@ button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 4px sol
 }
 @media (max-width: 34rem) {
   .tour-stations { column-gap: .18rem; }
-  .tour-stations button { flex-direction: column; gap: .24rem; font-size: .68rem; }
+  .tour-stations button { flex-direction: column; gap: .24rem; min-height: 3.4rem; font-size: .68rem; }
   .tour-stations svg { width: .9rem; height: .9rem; }
   .tour-route { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tour-facts div { display: grid; }
