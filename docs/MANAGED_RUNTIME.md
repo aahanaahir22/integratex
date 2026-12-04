@@ -83,3 +83,19 @@ From `frontend/`, run `npm ci` and `VITE_RUNTIME_UI=true VITE_RUNTIME_FAULTS=tru
 5. Before a deployment, take a backup and verify a restore in a disposable instance. To roll back application code, roll back API, dispatcher, and worker images together while retaining the additive database schema. To roll back a data migration with writes in progress, stop intake and workers, retain the backup and export new records, then restore to a separate instance and verify before switching traffic. Running `alembic downgrade base` removes managed workflow tables and is suitable only for disposable data.
 
 The local verification used signed Stripe-format fixtures and observed PostgreSQL and Celery behavior. Staging authentication with a real identity provider, managed infrastructure, and live provider test-account smoke tests require environment access. Slack uncertainty moves to review because automatic provider reconciliation is unavailable for that operation. The runtime supports a configured Stripe test endpoint and dedicated connector resources, and the public simulation remains suitable for a no-login recruiter tour.
+
+### Railway service mapping
+
+Create a separate `staging` environment. Use the same repository revision for each application service. Use Railway's private networking for the API, worker, dispatcher, and data services. Give only the console a public HTTPS domain so the browser and Stripe use the same ingress.
+
+| Railway service | Source and startup |
+|---|---|
+| `Postgres` and `Redis` | Persistent single-node templates. Use private connections and leave public TCP proxies disabled. |
+| `backend` | Repository root directory `/backend`, existing Dockerfile, port `8000`. Set the pre-deploy command to `alembic upgrade head` and use `/ready` for the API health check. |
+| `dispatcher` | Root directory `/backend`, start command `python -m app.runtime_worker`. |
+| `worker` | Root directory `/backend`, start command `celery -A app.celery_app.celery_app worker --loglevel=INFO --concurrency=2`. |
+| `console` | Root directory `/frontend`, existing Dockerfile, domain target port `80`. Set `VITE_RUNTIME_UI=true`, `VITE_RUNTIME_FAULTS=false`, and `INTEGRATEX_BACKEND=${{backend.RAILWAY_PRIVATE_DOMAIN}}:8000`. |
+
+Reference the database services' internal `DATABASE_URL` and `REDIS_URL` from each runtime service. Set the staging environment values from the previous section with Railway's variables and sealed secrets. Keep the dispatcher and worker running while staging is active. In a staging environment with IPv6-only private networking, bind the API with `uvicorn app.main:app --host :: --port 8000`.
+
+Reserve the console domain and register `https://<console-domain>/api/runtime/webhooks/stripe` in the Stripe test workspace. Store the endpoint signing secret with the API configuration before starting the runtime. Check `/ready` on the console domain after the migration, dispatcher and worker are healthy. Send a test event, approve the proposed change in `/?runtime`, and verify the database receipt against the test HubSpot contact and Slack channel.

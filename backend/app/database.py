@@ -4,11 +4,15 @@ import os
 from datetime import datetime, timezone
 
 from sqlalchemy import DateTime, JSON, String, Text, create_engine
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 
-DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./integratex.db")
-connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+DATABASE_URL = make_url(os.getenv("DATABASE_URL", "sqlite:///./integratex.db"))
+if DATABASE_URL.drivername in {"postgres", "postgresql"}:
+    DATABASE_URL = DATABASE_URL.set(drivername="postgresql+psycopg")
+
+connect_args = {"check_same_thread": False} if DATABASE_URL.get_backend_name() == "sqlite" else {}
 engine = create_engine(DATABASE_URL, connect_args=connect_args, pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 

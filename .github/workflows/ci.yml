@@ -38,6 +38,10 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+      - name: Validate staging gateway configuration in its container
+        run: |
+          docker build --build-arg VITE_RUNTIME_UI=true -t integratex-staging-console-ci .
+          docker run --rm -e INTEGRATEX_BACKEND=fixture.railway.internal:8000 integratex-staging-console-ci nginx -t
       - run: npm exec playwright install --with-deps chromium
       - name: Verify guided public demo in Chromium
         run: |
@@ -66,7 +70,7 @@ jobs:
       run:
         working-directory: backend
     env:
-      DATABASE_URL: postgresql+psycopg://ix_ci:ix_ci@127.0.0.1:5432/ix_ci
+      DATABASE_URL: postgresql://ix_ci:ix_ci@127.0.0.1:5432/ix_ci
       REDIS_URL: redis://127.0.0.1:6379/0
       INTEGRATEX_MODE: local
       IX_STRIPE_TENANT: ix_ci
