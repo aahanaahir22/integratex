@@ -1,0 +1,53 @@
+x-oci-runtime: &oci-runtime
+  DATABASE_URL: postgresql+psycopg://integratex:${IX_POSTGRES_PASSWORD:?set the generated staging database password}@postgres:5432/integratex
+  INTEGRATEX_MODE: staging
+  IX_LOCAL_SIGNING_KEY: ""
+  IX_STRIPE_TENANT: ${IX_STRIPE_TENANT:?set the test organization ID}
+  IX_TOKEN_ISSUER: ${IX_TOKEN_ISSUER:?set the staging OIDC issuer}
+  IX_TOKEN_AUDIENCE: ${IX_TOKEN_AUDIENCE:?set the staging token audience}
+  IX_JWKS_URL: ${IX_JWKS_URL:?set the staging JWKS URL}
+
+services:
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${IX_POSTGRES_PASSWORD:?set the generated staging database password}
+    restart: unless-stopped
+  redis:
+    restart: unless-stopped
+  migrate:
+    environment: *oci-runtime
+  backend:
+    environment: *oci-runtime
+    ports: !reset []
+    restart: unless-stopped
+  dispatcher:
+    environment: *oci-runtime
+    restart: unless-stopped
+  worker:
+    environment: *oci-runtime
+    command: celery -A app.celery_app.celery_app worker --loglevel=INFO --concurrency=2
+    restart: unless-stopped
+  frontend:
+    build:
+      args:
+        VITE_RUNTIME_FAULTS: "false"
+    ports: !reset []
+    restart: unless-stopped
+  gateway:
+    image: caddy:2-alpine
+    environment:
+      IX_STAGING_HOST: ${IX_STAGING_HOST:?set the public staging DNS name}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infra/oci/Caddyfile:/etc/caddy/Caddyfile:ro
+      - integratex-caddy-data:/data
+      - integratex-caddy-config:/config
+    depends_on:
+      - frontend
+    restart: unless-stopped
+
+volumes:
+  integratex-caddy-data:
+  integratex-caddy-config:
