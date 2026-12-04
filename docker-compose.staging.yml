@@ -27,6 +27,7 @@ services:
     build:
       args:
         VITE_RUNTIME_FAULTS: "false"
+        VITE_STAGING_CLERK_PUBLISHABLE_KEY: ${VITE_STAGING_CLERK_PUBLISHABLE_KEY:-}
     restart: unless-stopped
   stripe-ingress:
     networks: [stripe-edge]
