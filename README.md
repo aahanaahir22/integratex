@@ -1,6 +1,6 @@
 # IntegrateX
 
-### An animated data factory for evidence-backed API automation
+A payment workflow that keeps one order per Stripe payment, waits for approval before updating the CRM, and records what happened.
 
 [![Live Demo](https://img.shields.io/badge/LIVE_DEMO-ENTER_INTEGRATEX-9d7bff?style=for-the-badge)](https://aahanaahir22.github.io/integratex/)
 [![IntegrateX CI](https://github.com/aahanaahir22/integratex/actions/workflows/ci.yml/badge.svg)](https://github.com/aahanaahir22/integratex/actions/workflows/ci.yml)
@@ -9,7 +9,7 @@
 
 [Public simulation](https://aahanaahir22.github.io/integratex/) · [Run the managed runtime](docs/MANAGED_RUNTIME.md) · [Scaling experiment](docs/SCALING.md) · [Case study](docs/CASE_STUDY.md) · [Benchmarks](docs/BENCHMARKS.md) · [Verification receipt](docs/VERIFY_WORKFLOW.md) · [90-second recruiter walkthrough](docs/RECRUITER_DEMO.md)
 
-IntegrateX demonstrates how to handle a payment integration when webhooks repeat, a provider returns a rate limit, or a worker is interrupted. The animated Data Factory explains the steps. The authenticated runtime executes one Stripe test workflow and shows what actually happened.
+Follow one Stripe payment from webhook intake to a PostgreSQL order, an approval, and an execution receipt. The public simulator lets you replay the same payment or give HubSpot a temporary rate limit before you inspect the receipt.
 
 ## Flagship workflow
 
@@ -33,11 +33,19 @@ The runtime's compiler builds typed plans for a bounded set of Stripe, PostgreSQ
 | Keyboard and mobile checks, authenticated browser walkthrough | [Browser tests](frontend/tests/workflow.spec.ts) |
 | Reproducible HTTP benchmarks and results | [Benchmark program](backend/scripts/benchmark.py) · [Results](docs/BENCHMARKS.md) |
 
+## What each environment verifies
+
+| Environment | Evidence |
+| --- | --- |
+| [Public GitHub Pages tour](https://aahanaahir22.github.io/integratex/) | A simulated payment, approval, retry, and duplicate delivery. No account or provider keys required. |
+| [Managed-runtime CI](https://github.com/aahanaahir22/integratex/actions/runs/46868492978) | Signed Stripe fixtures against PostgreSQL, Redis, and Celery, with HubSpot and Slack stubs. Covers duplicate deliveries, racing approval decisions, transient provider failures, broker interruption, and worker loss. |
+| [Provider sandbox on a disposable runner](docs/STAGING_VERIFICATION.md#provider-receipt) | One Stripe sandbox payment and redelivery, one order, a HubSpot test-field update, and one Slack notification, with provider readbacks. |
+
 ## Run and verify
 
 The [managed runtime guide](docs/MANAGED_RUNTIME.md) covers Docker Compose, a native local setup, environment variables, and a disposable restore check. Run the public simulator independently with `npm ci && npm run dev` from `frontend/`.
 
-The release was verified locally with PostgreSQL, Redis, and Celery. Stripe events were signed fixtures. HubSpot and Slack were controlled stubs. The [AWS infrastructure outline](infra/AWS.md) is a deployment target. Staging identity, TLS, managed infrastructure, and provider sandbox smoke tests are tracked in the runtime guide.
+The [AWS infrastructure outline](infra/AWS.md) describes a deployment target. Persistent staging verification is tracked in the [staging runbook](docs/STAGING.md).
 
 ## License
 
