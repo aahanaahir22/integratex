@@ -26,10 +26,10 @@ The managed compiler supports a bounded set of Stripe, order, HubSpot, and Slack
 
 ## Run locally with Docker Compose
 
-Requirements are Docker with Compose and an unused local port 5173 and 8000.
+Requirements are Docker with Compose, Python 3 for the setup snippet, curl, and available local ports 5173 and 8000. The example assumes a fresh checkout. Reuse your existing local configuration if one exists.
 
 ```bash
-cp .env.example .env
+cp -n .env.example .env
 python3 - <<'PY'
 from pathlib import Path
 from secrets import token_hex
@@ -40,13 +40,15 @@ text = text.replace("IX_STRIPE_WEBHOOK_SECRET=\n", "IX_STRIPE_WEBHOOK_SECRET=whs
 text = text.replace("IX_LOCAL_SIGNING_KEY=\n", "IX_LOCAL_SIGNING_KEY=" + token_hex(32) + "\n")
 path.write_text(text)
 PY
-docker compose up --build -d
-curl -fsS http://127.0.0.1:8000/ready
+docker compose up --build -d --wait --wait-timeout 120
+curl -fsS --retry 15 --retry-all-errors --retry-delay 2 --max-time 5 http://127.0.0.1:8000/ready
 docker compose exec backend python -m scripts.local_fixture send --payment recruiter_demo_01
 docker compose exec backend python -m scripts.local_fixture token
 ```
 
 Open the [runtime console](http://127.0.0.1:5173/?runtime). Paste the short-lived local token into the access-token field, select the new pending run, optionally schedule a rate limit in the Failure Lab, then approve. The status and receipt update from the backend. Send the same payment fixture again to observe the duplicate acknowledgment and stable run ID. Choose a fresh payment name for each new demo.
+
+Use `docker compose down` to stop the local stack and retain the receipt. For a disposable local project only, `docker compose down --volumes` also removes its PostgreSQL and Redis data.
 
 The managed UI uses the same origin as the API. For native development, run PostgreSQL and Redis on isolated ports, set `DATABASE_URL`, `REDIS_URL`, and the `IX_*` values in `.env.example`, then start the processes below from `backend/` using separate terminals.
 
@@ -82,4 +84,4 @@ From `frontend/`, run `npm ci` and `VITE_RUNTIME_UI=true VITE_RUNTIME_FAULTS=tru
 4. Track acknowledgment duration from the structured intake logs and attempt durations from persisted timestamps. Use the operations endpoint and queue metrics to alert on an aging outbox, repeated retries, terminal failures, and approvals older than 10 minutes. For an uncertain write, inspect the trace and the provider's state before deciding how to proceed.
 5. Before a deployment, take a backup and verify a restore in a disposable instance. To roll back application code, roll back API, dispatcher, and worker images together while retaining the additive database schema. To roll back a data migration with writes in progress, stop intake and workers, retain the backup and export new records, then restore to a separate instance and verify before switching traffic. Running `alembic downgrade base` removes managed workflow tables and is suitable only for disposable data.
 
-The local verification used signed Stripe-format fixtures and observed PostgreSQL and Celery behavior. Staging authentication with a real identity provider, managed infrastructure, and live provider test-account smoke tests require environment access. Slack uncertainty moves to review because automatic provider reconciliation is unavailable for that operation. The runtime supports a configured Stripe test endpoint and dedicated connector resources, and the public simulation remains suitable for a no-login recruiter tour.
+The local verification used signed Stripe-format fixtures and observed PostgreSQL and Celery behavior. The [Mac sandbox receipt](STAGING_VERIFICATION.md#mac-staging-provider-receipt) records authenticated provider verification and application restart recovery. A fresh host reboot and live-customer verification require separate environment access. Slack uncertainty moves to review because automatic provider reconciliation is unavailable for that operation. The runtime supports a configured Stripe test endpoint and dedicated connector resources, and the public simulation remains suitable for a no-login recruiter tour.

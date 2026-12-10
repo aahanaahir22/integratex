@@ -1,0 +1,23 @@
+{
+  "status": "passed",
+  "runtimeMode": "local",
+  "connectorMode": "stub",
+  "webhook": "signed fixture",
+  "orders": 1,
+  "authorizationRequired": true,
+  "workflowState": "completed",
+  "approval": "approved",
+  "createdAt": "2026-12-10T17:22:59.024017+00:00",
+  "approvedAt": "2026-12-10T17:22:59.859572+00:00",
+  "finishedAt": "2026-12-10T17:23:00.006273+00:00",
+  "connectorAttempts": {
+    "crm": 1,
+    "slack": 1
+  },
+  "approvalPrecededConnectors": true,
+  "duplicateReturnedOriginalRun": true,
+  "effects": {
+    "hubspot": "stored stub effect",
+    "slack": "stored stub effect"
+  }
+}

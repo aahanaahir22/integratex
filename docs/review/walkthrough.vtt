@@ -1,0 +1,25 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:12.000
+Public simulation · A payment can arrive more than once.
+IntegrateX keeps one order and records the decision.
+
+00:00:12.000 --> 00:00:25.000
+PostgreSQL commits the delivery and outbox together.
+The dispatcher can pick up committed work after Redis recovers.
+
+00:00:25.000 --> 00:00:40.000
+Local signed fixture · Controlled connector stubs
+The order exists. HubSpot and Slack wait for approval.
+
+00:00:40.000 --> 00:00:55.000
+The operator approves the stored proposal.
+A controlled HTTP 429 schedules a retry.
+
+00:00:55.000 --> 00:01:09.000
+The receipt shows the retry and completion.
+Replaying the signed payment returns the original run.
+
+00:01:09.000 --> 00:01:30.000
+Historical local benchmark with controlled stubs.
+The separate 55 events/sec probe hit an approval backlog.

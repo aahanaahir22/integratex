@@ -1,10 +1,16 @@
+import { useLayoutEffect, useRef } from 'react'
 import { ArrowDown, Asterisk, Box, ScanLine } from 'lucide-react'
 import { motion, useReducedMotion } from 'framer-motion'
 
 const beltWords = ['PAYMENT', 'ORDER', 'APPROVAL', 'RECOVERY', 'RECEIPT']
 
-export function Intro({ onEnter }: { onEnter: () => void }) {
+export function Intro({ onEnter, focusStart }: { onEnter: () => void; focusStart: boolean }) {
   const quiet = useReducedMotion()
+  const start = useRef<HTMLButtonElement>(null)
+
+  useLayoutEffect(() => {
+    if (focusStart) start.current?.focus()
+  }, [focusStart])
 
   return (
     <main className="factory-intro">
@@ -22,13 +28,13 @@ export function Intro({ onEnter }: { onEnter: () => void }) {
           <div className="intro-start">
             <span>Simulated data · No login</span>
             <div className="tour-actions">
-              <button className="tour-primary" onClick={onEnter}>Run the sample workflow</button>
+              <button ref={start} className="tour-primary" onClick={onEnter}>Run the sample workflow</button>
               <a className="tour-text-link" href="#engineering-evidence">View engineering evidence <ArrowDown size={16} aria-hidden="true" /></a>
             </div>
           </div>
           <a className="intro-proof" href="#engineering-evidence">
             <small>Local benchmark · Connector stubs</small>
-            <strong>1,000 test deliveries → 100 PostgreSQL orders</strong>
+            <strong>1,000 deliveries for 100 payments → 100 PostgreSQL orders</strong>
           </a>
         </div>
 

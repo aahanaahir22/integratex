@@ -10,7 +10,7 @@ export function EngineeringEvidence() {
           <li>
             <strong>100 PostgreSQL orders</strong>
             <span>From 1,000 test deliveries for 100 payments.</span>
-            <a href={evidence.benchmark + '#reliability-rerun'}>Duplicate-delivery results</a>
+            <a href={evidence.duplicate}>Duplicate-delivery results</a>
           </li>
           <li>
             <strong>24,000 signed test requests</strong>
@@ -22,6 +22,7 @@ export function EngineeringEvidence() {
           <li><a href={evidence.rawData}>Raw benchmark data</a></li>
           <li><a href={evidence.workflow}>Passing workflow verification</a></li>
           <li><a href={evidence.architecture}>Architecture case study</a></li>
+          <li><a href={evidence.walkthrough}>90-second walkthrough</a></li>
         </ul>
         <article className="engineering-sandbox">
           <h3>Provider sandbox run</h3>

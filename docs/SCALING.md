@@ -103,3 +103,30 @@ rm "$ix_pg_overlay"
 ```
 
 For the baseline, copy `backend/scripts/scale.py` from the benchmark branch into a fresh checkout of `ebf29793d97467600b91f9c4a27bf8a7f74ff56e` before building its image. Run the 20-second probe at 5, 20, 40 and 70 events/sec on the baseline, and 40 and 55 events/sec on the optimized checkout. Repeat with `--seconds 600 --rate 40` for the sustained point. Use a fresh project name for each trial and give the tests exclusive use of the local API port. Use the optional `--process LABEL:PID` flag when profiling Linux processes visible to the load producer.
+
+## Follow-up on approval polling
+
+A December 10, 2026 run used a separate Linux x86-64 workspace with nine visible logical CPUs, Python 3.12.16, PostgreSQL 17.12, Redis 7.0.15, four Celery workers and controlled connector stubs. The runtime code matched [`c509702`](https://github.com/aahanaahir22/integratex/commit/c50970284068d73584576bf0b8ee8538186ed59c). The updated harness added a configurable approval poll interval. It offered five seconds of warm-up traffic, followed by 20 seconds at the target rate and up to 30 seconds to drain. The API, load producer, approval loop, database and worker shared this workspace. Each trial used a fresh payment cohort in the same disposable database.
+
+| Target events/sec | Poll delay | Completed after drain | Acknowledgment p95 | Automated completion p95 | Approval p95 | Peak waiting approvals |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 40 | 100 ms | 800 | 153.8 ms | 291.5 ms | 277.7 ms | 20 |
+| 55 | 100 ms | 1,100 | 198.7 ms | 371.9 ms | 579.8 ms | 35 |
+| 55 | 25 ms | 1,100 | 192.5 ms | 398.4 ms | 459.5 ms | 27 |
+
+All three trials recorded zero HTTP errors, scheduled drops, and unfinished runs. The faster polling trial at 55 events/sec saw a lower approval p95 and a higher automated completion p95. Each condition ran once, in table order, and the historical 352-approval peak did not recur in this workspace. The figures describe the observed runs. They do not isolate a durable performance gain or establish a higher capacity limit.
+
+Run the commands below against a disposable local runtime following the setup above. Use the same observable worker and broker settings and record the checkout. The committed raw files retain p50, p95 and p99 for acknowledgment, approval and automated completion, plus queue samples, drain times, errors, and drops.
+
+```bash
+cd backend
+for point in 40:100 55:100 55:25; do
+  rate=${point%:*}
+  poll=${point#*:}
+  python -m scripts.scale --commit "$(git rev-parse HEAD)" --workers 4 --broker 7.0.15 \
+    --rate "$rate" --approval-poll-ms "$poll" --seconds 20 --warmup 5 --drain 30 \
+    --output "/tmp/integratex-$rate-$poll.json.gz"
+done
+```
+
+[Raw follow-up files and checksums](benchmarks/release/)

@@ -11,8 +11,11 @@ x-staging-env: &staging-env
 
 services:
   postgres:
+    restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: ${IX_STAGING_DB_PASSWORD:?set a staging database password}
+  redis:
+    restart: unless-stopped
   migrate:
     environment: *staging-env
   backend:
@@ -20,8 +23,10 @@ services:
     networks: [default, stripe-edge]
     restart: unless-stopped
   dispatcher:
+    restart: unless-stopped
     environment: *staging-env
   worker:
+    restart: unless-stopped
     environment: *staging-env
   frontend:
     build:

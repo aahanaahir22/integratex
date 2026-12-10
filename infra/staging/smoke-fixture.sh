@@ -2,7 +2,8 @@
 # Run at the repository root in a disposable CI environment.
 set -euo pipefail
 
-compose=(docker compose --project-name "ix-stage-fixture-${GITHUB_RUN_ID:?run in a disposable CI job}" --env-file /dev/null
+export IX_STAGING_PROJECT="ix-stage-fixture-${GITHUB_RUN_ID:?run in a disposable CI job}"
+compose=(docker compose --project-name "$IX_STAGING_PROJECT" --env-file /dev/null
   -f docker-compose.yml -f docker-compose.staging.yml)
 scratch="$(mktemp -d)"
 cleanup() {
@@ -16,9 +17,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-"${compose[@]}" config --quiet
-"${compose[@]}" up --build -d --wait --wait-timeout 120 backend worker dispatcher frontend stripe-ingress
-"${compose[@]}" exec -T backend alembic check
+bash infra/staging/start.sh /dev/null
 
 for attempt in {1..20}; do
   if "${compose[@]}" exec -T stripe-ingress cat /data/caddy/pki/authorities/local/root.crt > "$scratch/ca.pem" 2>/dev/null; then
@@ -96,7 +95,10 @@ expect_http 401 "${private[@]}" "$api/runs/$first_run"
 expect_http 401 "${private[@]}" -X POST "$api/runs/$first_run/decision/approved"
 wait_for_approval "$first_run"
 
-"${compose[@]}" restart backend worker dispatcher
+# The startup helper can recreate application containers during recovery.
+"${compose[@]}" logs --no-color backend > "$scratch/intake.log"
+"${compose[@]}" stop postgres redis
+bash infra/staging/start.sh /dev/null
 wait_ready
 submit_fixture 200 staging_first
 jq -e --arg run "$first_run" '. == {status: "duplicate", runId: $run}' "$scratch/body.json" >/dev/null
@@ -116,12 +118,12 @@ wait_for_approval "$first_run" integratex_restore
 wait_for_approval "$second_run" integratex_restore
 
 # This confirms run-level correlation without copying the logs or public payloads into the summary.
-"${compose[@]}" logs --no-color backend worker > "$scratch/runtime.log"
-if ! grep -Fq "stripe_intake run_id=$first_run status=accepted" "$scratch/runtime.log"; then
+"${compose[@]}" logs --no-color worker > "$scratch/worker.log"
+if ! grep -Fq "stripe_intake run_id=$first_run status=accepted" "$scratch/intake.log"; then
   printf 'Missing API intake log for accepted fixture\n' >&2
   exit 1
 fi
-if ! grep -Fq "workflow_event run_id=$second_run kind=step_succeeded step=order" "$scratch/runtime.log"; then
+if ! grep -Fq "workflow_event run_id=$second_run kind=step_succeeded step=order" "$scratch/worker.log"; then
   printf 'Missing worker order log for fixture after restart\n' >&2
   exit 1
 fi
@@ -149,7 +151,7 @@ cat >> "${GITHUB_STEP_SUMMARY}" <<'SUMMARY'
 - PostgreSQL migrations and worker / dispatcher readiness passed.
 - The HTTPS edge accepted signed fixture traffic and rejected an invalid signature. The test trusted Caddy's runner-local CA.
 - The public edge hid receipts, approval, operations, and the console. The private API rejected unauthenticated receipt and approval requests.
-- A pending run retained one order and zero connector effects across restart. Replaying the signed fixture returned the original run. A new run reached approval after restart.
+- A pending run retained one order and zero connector effects after PostgreSQL and Redis were stopped and restarted with the startup helper. Replaying the signed fixture returned the original run. A new run reached approval after recovery.
 - A PostgreSQL backup restored to a separate database. Both fixture runs retained one order each, pending approvals, and zero connector effects in the restored database.
 - Intake and worker logs were correlated by run ID.
 - Behind a tunnel, the loopback HTTP ingress kept the same allowlist and replay behavior. CI emulated the tunnel hop and checked Docker port bindings.

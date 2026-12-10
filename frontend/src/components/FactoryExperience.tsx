@@ -129,16 +129,16 @@ function ReceiptEvidence() {
     <section className="tour-backend" aria-labelledby="receipt-backend-title">
       <h2 id="receipt-backend-title">How the backend handles this</h2>
       <ul>
-        <li><strong>Duplicate payments.</strong> PostgreSQL keeps one order per payment per tenant. A replay returns the existing run.</li>
+        <li><strong>Duplicate payments.</strong> PostgreSQL keeps one order per payment per tenant. A replay returns the existing run. <a href={evidence.duplicate}>See the measured replay test</a>.</li>
         <li><strong>Approval gate.</strong> The worker applies the approved HubSpot change before it sends the Slack notification.</li>
-        <li><strong>Rate limits.</strong> The worker schedules a retry for transient connector errors and honors the provider’s retry delay within the retry policy.</li>
+        <li><strong>Rate limits.</strong> The worker schedules a retry for transient connector errors and honors the provider’s retry delay within the retry policy. <a href={evidence.workflow}>See workflow verification</a>.</li>
       </ul>
       <a href={evidence.sandbox}>Read the redacted Mac sandbox receipt</a>
     </section>
   )
 }
 
-export function FactoryExperience() {
+export function FactoryExperience({ onExit }: { onExit: () => void }) {
   const [run, dispatch] = useReducer(simulate, 1, createRun)
   const [reviewing, setReviewing] = useState<number | null>(null)
   const current = reviewing ?? run.stage
@@ -160,7 +160,11 @@ export function FactoryExperience() {
     <main className="factory-workspace" id="sample-workflow">
       <header className="tour-cap">
         <span className="tour-brand"><img src={`${import.meta.env.BASE_URL}integratex-icon.svg`} width={24} height={24} alt="" /> Integrate<b>X</b> <span>Data Factory</span></span>
-        <span className="tour-mode">Simulated workflow</span>
+        <div className="tour-actions">
+          <span className="tour-mode">Simulated workflow</span>
+          <button className="tour-link-button" onClick={onExit} aria-describedby="entrance-help">Entrance</button>
+          <span id="entrance-help" hidden>Return to the entrance and clear this sample run.</span>
+        </div>
       </header>
 
       <div className="tour-frame">
@@ -205,7 +209,12 @@ export function FactoryExperience() {
             </ol>
             <details className="tour-details">
               <summary>API documentation and technical details</summary>
-              <p>The runtime links the Stripe payment ID to its PostgreSQL order. A worker checks the recorded decision before applying the approved change and notifying Slack. The local connector stub uses the HubSpot field <code>integratex_test_payment</code>. This tour runs locally in your browser with sample data.</p>
+              <ol className="tour-timeline">
+                <li><strong>Store the work.</strong> The API saves the signed delivery, workflow, and outbox entry in one PostgreSQL transaction.</li>
+                <li><strong>Dispatch the work.</strong> The dispatcher reads the saved outbox and passes jobs through Redis to a worker.</li>
+                <li><strong>Record the outcome.</strong> The worker creates one order, waits for the decision, and records each connector attempt in the receipt.</li>
+              </ol>
+              <p>This tour uses sample data in your browser. <a href={evidence.runtime}>Inspect the managed runtime</a>.</p>
               <ul>
                 <li><a href="https://docs.stripe.com/webhooks">Stripe webhooks</a></li>
                 <li><a href="https://developers.hubspot.com/docs/api-reference/crm-contacts-v3/guide">HubSpot Contacts API</a></li>
@@ -246,7 +255,7 @@ export function FactoryExperience() {
                   <p role="status">{run.duplicate ? 'Duplicate recognized. This run still has one order.' : 'Deliver the same payment again to reuse the original run and order.'}</p>
                 </div>
               </div>
-              <button className="tour-primary" onClick={() => dispatch({ type: 'finish' })}>View receipt</button>
+              <button className="tour-primary" onClick={() => dispatch({ type: 'finish' })}>Finish run and view receipt</button>
             </>}
           </>}
 
