@@ -1,5 +1,9 @@
 # IntegrateX · 90-second engineering walkthrough
 
+[Watch the 90-second captioned walkthrough](review/walkthrough.mp4) · [Captions](review/walkthrough.vtt) · [Redacted local fixture receipt](review/local-fixture-receipt.json)
+
+The video combines browser captures from the public simulation and a signed local PostgreSQL, Redis, and Celery fixture, plus a card summarizing the historical benchmark. The runtime captures show a controlled rate limit, the receipt after retry, and one completed run. The walkthrough transcript below also describes the signed replay and the measurements.
+
 The [public Data Factory](https://aahanaahir22.github.io/integratex/) opens without sign-in. Follow the [managed runtime guide](MANAGED_RUNTIME.md) to show an actual local execution with a signed fixture and controlled connector stubs. Start a disposable test run and sign into the operations console before recording. Keep the access token off screen.
 
 | Time | Show | Say |

@@ -19,7 +19,7 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 390, height: 844 }
     await expect(page.getByRole('heading', { name: 'One payment. One order. Every decision recorded.' })).toBeInViewport({ ratio: 1 })
     await expect(page.getByText(/Follow a Stripe test payment/)).toBeInViewport({ ratio: 1 })
     await expect(page.getByRole('button', { name: 'Run the sample workflow' })).toBeInViewport({ ratio: 1 })
-    await expect(page.getByRole('link', { name: /1,000 test deliveries → 100 PostgreSQL orders/ })).toHaveAttribute('href', '#engineering-evidence')
+    await expect(page.getByRole('link', { name: /1,000 deliveries for 100 payments → 100 PostgreSQL orders/ })).toHaveAttribute('href', '#engineering-evidence')
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width)
   })
 }
@@ -58,7 +58,7 @@ test('public sample approval is reachable by keyboard at a narrow width with red
   await page.keyboard.press('Tab')
   await page.keyboard.press('Tab')
   await page.keyboard.press('Tab')
-  await expect(page.getByRole('button', { name: 'View receipt', exact: true })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Finish run and view receipt', exact: true })).toBeFocused()
   await page.keyboard.press('Enter')
 
   await expect(page.getByRole('heading', { name: 'Simulated execution receipt' })).toBeFocused()
@@ -82,7 +82,7 @@ test('public sample rejection skips HubSpot and Slack and retains one order', as
   await page.getByRole('button', { name: 'Reject update' }).click()
   await expect(page.getByRole('button', { name: 'Simulate a rate limit' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Resend this payment' }).click()
-  await page.getByRole('button', { name: 'View receipt', exact: true }).click()
+  await page.getByRole('button', { name: 'Finish run and view receipt', exact: true }).click()
 
   await expect(receiptFact(page, 'Order')).toContainText('1 created')
   await expect(receiptFact(page, 'HubSpot update')).toContainText('Rejected · skipped')
@@ -98,7 +98,7 @@ test('public sample records one retry and one duplicate on the same run and clea
   await rateLimit.evaluate((button: HTMLButtonElement) => { button.click(); button.click() })
   await resend.evaluate((button: HTMLButtonElement) => { button.click(); button.click() })
   await expect(page.getByText('Duplicate recognized. This run still has one order.')).toBeVisible()
-  await page.getByRole('button', { name: 'View receipt', exact: true }).click()
+  await page.getByRole('button', { name: 'Finish run and view receipt', exact: true }).click()
 
   await expect(page.getByText(/Step 5 of 5 · Run 01/)).toBeVisible()
   await expect(receiptFact(page, 'Order')).toContainText('1 created')
@@ -131,6 +131,7 @@ test('public sample links to benchmark evidence from the landing page and the re
     ['Raw benchmark data', '/docs/benchmarks/scaling'],
     ['Passing workflow verification', '/actions/runs/46274961055'],
     ['Architecture case study', '/docs/CASE_STUDY.md'],
+    ['90-second walkthrough', '/docs/RECRUITER_DEMO.md'],
     ['Read the redacted Mac sandbox receipt', '/docs/STAGING_VERIFICATION.md#mac-staging-provider-receipt'],
   ]) {
     const href = await page.getByRole('link', { name: label }).getAttribute('href')
@@ -140,10 +141,25 @@ test('public sample links to benchmark evidence from the landing page and the re
 
   await openApproval(page)
   await page.getByRole('button', { name: 'Reject update' }).click()
-  await page.getByRole('button', { name: 'View receipt', exact: true }).click()
-  await expect(page.getByRole('region', { name: 'How the backend handles this' }).getByRole('link')).toHaveAttribute('href', /\/docs\/STAGING_VERIFICATION\.md#mac-staging-provider-receipt$/)
+  await page.getByRole('button', { name: 'Finish run and view receipt', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'How the backend handles this' }).getByRole('link', { name: 'Read the redacted Mac sandbox receipt' })).toHaveAttribute('href', /\/docs\/STAGING_VERIFICATION\.md#mac-staging-provider-receipt$/)
   await page.getByRole('link', { name: 'View engineering evidence' }).last().click()
   await expect(page.getByRole('heading', { name: 'Engineering evidence' })).toBeInViewport()
+})
+
+test('public sample returns to the entrance and clears the old run', async ({ page }) => {
+  await openApproval(page)
+  await page.getByRole('button', { name: 'Approve CRM update' }).click()
+  await page.getByRole('button', { name: 'Resend this payment' }).click()
+  await page.getByRole('button', { name: 'Entrance' }).click()
+
+  const start = page.getByRole('button', { name: 'Run the sample workflow' })
+  await expect(start).toBeFocused()
+  await start.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Sample Stripe payment' })).toBeFocused()
+  await page.getByRole('button', { name: 'Check run so far' }).click()
+  await expect(receiptFact(page, 'Duplicate delivery')).toHaveCount(0)
+  await expect(receiptFact(page, 'HubSpot update')).toContainText('Pending approval')
 })
 
 test('authenticated run shows the persisted approval, recovery and receipt', async ({ page }) => {

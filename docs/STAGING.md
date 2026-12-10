@@ -62,6 +62,20 @@ stage+=(-f docker-compose.staging-tunnel.yml)
 
 The reported port should be `127.0.0.1:8080`. From the same computer, point the HTTPS tunnel at that port. For [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel) on an authorized personal network, run `tailscale funnel --bg 8080` and obtain the public URL from `tailscale funnel status`. Verify that `/ready` returns 404 over the public URL. Use `https://<tunnel-host>/api/runtime/webhooks/stripe` in Stripe. Access the operator console on loopback as before. Keep the computer online during verification. Disable the sandbox destination when finished, then stop the tunnel with `tailscale funnel --bg 8080 off`.
 
+## Recover and verify after a host reboot
+
+Staging uses `unless-stopped` for the long-running services. The migration is a one-shot service. The startup helper also starts services that were explicitly stopped, waits for PostgreSQL, Redis, migration, and application startup, and polls private readiness before starting ingress. Existing volumes are reused.
+
+On the staging host, record a disposable run's status, order count, approval, and receipt through the authenticated console. Record the reboot start time in UTC. After the Mac and Docker Desktop are running, use the same Compose project and environment file:
+
+```bash
+bash infra/staging/start.sh "$HOME/.config/integratex/staging.env" --tunnel
+```
+
+For the direct HTTPS profile, omit `--tunnel`. Record when private readiness first returns HTTP 200. If using a tunnel, check `tailscale funnel status` separately. If it needs to be restored, use the approved staging tunnel configuration above. Record the public invalid-signature response and verify that the authenticated console still returns the original run, order, approval, and receipt. An accepted sandbox event and its receipt verify new execution separately.
+
+If readiness stays at HTTP 503, check service status and recent logs for migrations, PostgreSQL, Redis, and worker and dispatcher heartbeats. Keep environment values and raw provider payloads out of the transcript. For diagnostics, correlate outbox due time and depth with private readiness before deciding whether to replay. Record the measured elapsed time, the expected result, and any operator action performed after the reboot.
+
 ## Smoke test and provider receipt
 
 Before sending a Stripe event, confirm that the service key can read the dedicated HubSpot property and the bot can read its private Slack channel. For the isolated HubSpot developer test account, set `IX_HUBSPOT_TOKEN` to a service key scoped to `crm.objects.contacts.read` and `crm.objects.contacts.write`. The Slack bot needs `chat:write` and `groups:history` for a private channel. Invite it only to the dedicated channel.

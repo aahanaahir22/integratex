@@ -113,7 +113,7 @@ def cpu_seconds(roots):
     return counters
 
 
-async def trial(client, auth, tenant, rate, duration, warmup, drain, roots):
+async def trial(client, auth, tenant, rate, duration, warmup, drain, roots, approval_poll_ms):
     prefix = "scale" + uuid4().hex[:10]
     requests = []
     samples = []
@@ -145,7 +145,7 @@ async def trial(client, auth, tenant, rate, duration, warmup, drain, roots):
                 next_sample += 1
             if waiting:
                 await asyncio.gather(*(approve_one(run_id) for run_id in waiting))
-            await asyncio.sleep(0.10)
+            await asyncio.sleep(approval_poll_ms / 1000)
 
     async def send(index, phase, offset):
         lag = max(0, (perf_counter() - origin - offset) * 1000)
@@ -225,11 +225,11 @@ async def main(args):
         client_healthy = await client.get("/ready")
         client_healthy.raise_for_status()
         output = await trial(client, auth, cfg.stripe_tenant, args.rate, args.seconds, args.warmup, args.drain,
-                             root_processes)
+                             root_processes, args.approval_poll_ms)
     output["environment"] = {"commit": args.commit, "platform": platform.platform(), "python": platform.python_version(),
                              "broker": args.broker, "worker_concurrency": args.workers,
                              "logical_cpus_visible": os.cpu_count(), "connector_mode": cfg.connector_mode,
-                             "approval_policy": "poll every 100ms, up to 16 parallel authorized approvals"}
+                             "approval_policy": f"poll every {args.approval_poll_ms}ms, up to 16 parallel authorized approvals"}
     output["started_at"] = started.isoformat()
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with gzip.open(args.output, "wt") as target:
@@ -245,11 +245,12 @@ if __name__ == "__main__":
     parser.add_argument("--rate", type=int, required=True)
     parser.add_argument("--seconds", type=int, default=25)
     parser.add_argument("--warmup", type=int, default=5)
+    parser.add_argument("--approval-poll-ms", type=int, default=100)
     parser.add_argument("--drain", type=int, default=60)
     parser.add_argument("--url", default="http://127.0.0.1:8000")
     parser.add_argument("--process", action="append", default=[], metavar="LABEL:PID")
     parser.add_argument("--output", type=Path, required=True)
     parsed = parser.parse_args()
-    if min(parsed.rate, parsed.seconds) <= 0 or min(parsed.warmup, parsed.drain) < 0:
-        parser.error("rate and seconds must be positive; warmup and drain must be non-negative")
+    if min(parsed.rate, parsed.seconds, parsed.approval_poll_ms) <= 0 or min(parsed.warmup, parsed.drain) < 0:
+        parser.error("rate, seconds, and approval poll interval must be positive; warmup and drain must be non-negative")
     asyncio.run(main(parsed))

@@ -7,10 +7,18 @@ import { RuntimeConsole } from './components/RuntimeConsole'
 
 function PublicDemo() {
   const [entered, setEntered] = useState(false)
+  const [returned, setReturned] = useState(false)
+
+  function returnToEntrance() {
+    setReturned(true)
+    setEntered(false)
+  }
 
   return (
     <div className="data-factory-shell">
-      {entered ? <FactoryExperience /> : <Intro onEnter={() => setEntered(true)} />}
+      {entered
+        ? <FactoryExperience onExit={returnToEntrance} />
+        : <Intro onEnter={() => setEntered(true)} focusStart={returned} />}
       <EngineeringEvidence />
     </div>
   )

@@ -1,49 +1,39 @@
-# IntegrateX Architecture
+# IntegrateX architecture
 
-IntegrateX treats generative AI as a proposal layer, never as an execution authority.
+A Stripe test payment creates one PostgreSQL order. A reviewer decides whether to update a designated HubSpot contact. After a successful CRM update, the worker sends a Slack test notification. The authenticated receipt shows what happened and what still needs an operator.
 
-## Request lifecycle
+```mermaid
+flowchart TD
+    Stripe["Signed Stripe sandbox event"] --> Intake["FastAPI webhook"]
+    Intake --> Database[("PostgreSQL delivery, run and outbox")]
+    Database --> Dispatcher["Outbox dispatcher"]
+    Dispatcher --> Redis["Redis broker"]
+    Redis --> Worker["Celery worker"]
+    Worker --> Database
+    Console["Authenticated approval and receipt"] --> Intake
+    Worker --> CRM["HubSpot readback and approved update"]
+    CRM --> Slack["Slack test notification"]
+```
 
-1. The user submits a business outcome to the Compiler Studio.
-2. The documentation retriever selects version-bound API evidence.
-3. The compiler creates a typed, versioned workflow DAG.
-4. Deterministic gates validate connector operations, schemas, scopes, cycles, idempotency and risk.
-5. A human reviews the graph and evidence before publication.
-6. Celery workers execute connector steps using Redis-backed queues.
-7. PostgreSQL records immutable workflow versions, step state and audit events.
-8. WebSocket events stream the trace to the React console.
-9. Transient failures follow bounded retry policy; permanent failures are isolated.
-10. Sensitive or uncertain actions pause for human approval.
+## Where the guarantees come from
 
-## Trust boundaries
+| Decision | Runtime behavior |
+|---|---|
+| Commit the Stripe delivery and outbox together | Acknowledgment follows the database commit. If Redis is unavailable, the dispatcher can find the committed work in PostgreSQL and publish it after recovery. |
+| Deduplicate by delivery and by payment | The delivery ID handles repeated Stripe events. The tenant and payment uniqueness constraint converges distinct Stripe event IDs for the same payment. The order is linked to its original run. |
+| Approve one stored CRM proposal | The decision is serialized against the waiting run. The connector checks the proposed field's previous value before applying the change. A stale proposal requires review. Rejection preserves the order and skips both connectors. |
+| Check uncertain writes before repeating work | The attempt is written to PostgreSQL before the provider call. An interrupted HubSpot attempt can be confirmed by readback. A result that cannot be confirmed moves the run to review. Slack writes with uncertain outcomes also require review. |
+| Separate transient errors from terminal outcomes | The worker schedules bounded retries. An operator can replay an eligible failure from the failed step. The receipt retains attempt and decision history. |
 
-| Boundary | Untrusted input | Control |
-|---|---|---|
-| User → compiler | Natural-language prompt | Length limits and typed compiler output |
-| Documentation → RAG | External API documentation | Source allow-list, version metadata and content hashes |
-| LLM → workflow | Generated plan | Pydantic, connector registry and policy validation |
-| Webhook → platform | External event | HMAC signature, timestamp window and idempotency ledger |
-| Worker → provider | Connector request | Egress allow-list, least-privilege scope and secret reference |
-| Provider → worker | External response | Timeout, schema validation, size limit and redaction |
+## States an operator sees
 
-## Execution semantics
+| Stage | Observable behavior |
+|---|---|
+| Queued or running | The work is durable in PostgreSQL and is eligible for dispatch or execution. |
+| Waiting for approval | The order already exists. CRM and Slack writes wait for a decision. |
+| Approved or rejected | The stored approval decision allows execution or ends the run before downstream writes. |
+| Completed, failed, or review required | The receipt shows completed effects, the failed step eligible for replay, or the uncertain outcome that needs a person. |
 
-IntegrateX does not claim impossible distributed exactly-once delivery. It provides effectively-once business behaviour through:
+The public tour simulates these choices in the browser. The managed compiler creates typed plans for a bounded set of operations. The Stripe event uses its pinned flagship plan, while other compiled plans are previews.
 
-- Provider or platform idempotency keys
-- Webhook deduplication
-- Transactional state checkpoints
-- Bounded retries with jitter
-- Explicit compensation operations
-- Remote outcome verification
-
-## Current demo vs production adapters
-
-The repository deliberately provides a zero-key, safe simulator so reviewers can run it immediately. Production seams are explicit:
-
-- Lexical documentation retrieval → Sentence Transformers + FAISS index
-- Safe connector simulator → provider SDK implementations
-- Demo identity → OIDC/JWT organisation principal
-- SQLite fallback → PostgreSQL/RDS
-- In-process trace fixture → Celery workers and Redis
-- Seeded dashboard values → measured OpenTelemetry metrics
+[Managed runtime and API](MANAGED_RUNTIME.md) · [Implementation case study](CASE_STUDY.md) · [Scaling and backlog data](SCALING.md) · [Sandbox receipt](STAGING_VERIFICATION.md#mac-staging-provider-receipt)
