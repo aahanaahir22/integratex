@@ -95,6 +95,8 @@ expect_http 401 "${private[@]}" "$api/runs/$first_run"
 expect_http 401 "${private[@]}" -X POST "$api/runs/$first_run/decision/approved"
 wait_for_approval "$first_run"
 
+# The startup helper can recreate application containers during recovery.
+"${compose[@]}" logs --no-color backend > "$scratch/intake.log"
 "${compose[@]}" stop postgres redis
 bash infra/staging/start.sh /dev/null
 wait_ready
@@ -116,12 +118,12 @@ wait_for_approval "$first_run" integratex_restore
 wait_for_approval "$second_run" integratex_restore
 
 # This confirms run-level correlation without copying the logs or public payloads into the summary.
-"${compose[@]}" logs --no-color backend worker > "$scratch/runtime.log"
-if ! grep -Fq "stripe_intake run_id=$first_run status=accepted" "$scratch/runtime.log"; then
+"${compose[@]}" logs --no-color worker > "$scratch/worker.log"
+if ! grep -Fq "stripe_intake run_id=$first_run status=accepted" "$scratch/intake.log"; then
   printf 'Missing API intake log for accepted fixture\n' >&2
   exit 1
 fi
-if ! grep -Fq "workflow_event run_id=$second_run kind=step_succeeded step=order" "$scratch/runtime.log"; then
+if ! grep -Fq "workflow_event run_id=$second_run kind=step_succeeded step=order" "$scratch/worker.log"; then
   printf 'Missing worker order log for fixture after restart\n' >&2
   exit 1
 fi
