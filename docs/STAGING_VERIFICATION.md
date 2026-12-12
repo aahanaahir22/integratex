@@ -12,6 +12,8 @@ The [staging pull request](https://github.com/aahanaahir22/integratex/pull/22/ch
 
 The signed fixtures used disposable keys. Receipt output contains counts and timestamps. The [staging runbook](STAGING.md) gives the persistent deployment and verification steps.
 
+[Incident write-up: Mac benchmark staging migration failure](incidents/2026-12-12-staging-migration-permissions.md).
+
 ## Provider receipt
 
 The run used a disposable GitHub Actions runner and the local-mode Docker Compose stack. Stripe CLI forwarded one signed sandbox PaymentIntent for INR 129 and redelivered the same event after completion. The test approver approved the matched proposal for the dedicated HubSpot test property after verifying its previous value.
