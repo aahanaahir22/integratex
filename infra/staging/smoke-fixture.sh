@@ -3,6 +3,9 @@
 set -euo pipefail
 
 export IX_STAGING_PROJECT="ix-stage-fixture-${GITHUB_RUN_ID:?run in a disposable CI job}"
+# Reserve the standard web ports for the CI host.
+export IX_STAGING_HTTP_BIND=127.0.0.1:18081
+export IX_STAGING_HTTPS_BIND=127.0.0.1:18443
 compose=(docker compose --project-name "$IX_STAGING_PROJECT" --env-file /dev/null
   -f docker-compose.yml -f docker-compose.staging.yml)
 scratch="$(mktemp -d)"
@@ -34,7 +37,8 @@ for attempt in {1..20}; do
 done
 edge=(curl --silent --show-error --max-time 10 --cacert "$scratch/ca.pem")
 private=(curl --silent --show-error --max-time 10)
-webhook=https://localhost/api/runtime/webhooks/stripe
+edge_origin=https://localhost:18443
+webhook="$edge_origin/api/runtime/webhooks/stripe"
 api=http://127.0.0.1:8000/api/runtime
 
 expect_http() {
@@ -91,13 +95,13 @@ wait_for_approval() {
 wait_ready
 expect_http 400 "${edge[@]}" --header 'Stripe-Signature: invalid' --data-binary '{}' "$webhook"
 jq -e '.detail == "Invalid Stripe event or signature"' "$scratch/body.json" >/dev/null
-expect_http 404 "${edge[@]}" 'https://localhost/ready'
-expect_http 404 "${edge[@]}" 'https://localhost/api/runtime/operations'
-expect_http 404 "${edge[@]}" 'https://localhost/?runtime'
+expect_http 404 "${edge[@]}" "$edge_origin/ready"
+expect_http 404 "${edge[@]}" "$edge_origin/api/runtime/operations"
+expect_http 404 "${edge[@]}" "$edge_origin/?runtime"
 submit_fixture 202 staging_first
 first_run=$(jq -er 'select(.status == "accepted").runId' "$scratch/body.json")
-expect_http 404 "${edge[@]}" "https://localhost/api/runtime/runs/$first_run"
-expect_http 404 "${edge[@]}" -X POST "https://localhost/api/runtime/runs/$first_run/decision/approved"
+expect_http 404 "${edge[@]}" "$edge_origin/api/runtime/runs/$first_run"
+expect_http 404 "${edge[@]}" -X POST "$edge_origin/api/runtime/runs/$first_run/decision/approved"
 expect_http 401 "${private[@]}" "$api/runs/$first_run"
 expect_http 401 "${private[@]}" -X POST "$api/runs/$first_run/decision/approved"
 wait_for_approval "$first_run"
