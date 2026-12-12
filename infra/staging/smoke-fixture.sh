@@ -17,7 +17,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Reproduce the permissions of a checkout made under umask 077.
+chmod -R go-rwx backend/app backend/migrations backend/scripts backend/alembic.ini
 bash infra/staging/start.sh /dev/null
+"${compose[@]}" exec -T backend sh -ec '
+  test "$(id -u)" = 10001
+  test -r /app/alembic.ini
+  test -r /app/migrations/env.py
+'
 
 for attempt in {1..20}; do
   if "${compose[@]}" exec -T stripe-ingress cat /data/caddy/pki/authorities/local/root.crt > "$scratch/ca.pem" 2>/dev/null; then
@@ -148,7 +155,7 @@ jq -e --arg run "$first_run" '. == {status: "duplicate", runId: $run}' "$scratch
 cat >> "${GITHUB_STEP_SUMMARY}" <<'SUMMARY'
 ## Staging profile verification on a disposable runner
 
-- PostgreSQL migrations and worker / dispatcher readiness passed.
+- PostgreSQL migrations and worker / dispatcher readiness passed after building from owner-only backend source. The non-root API user could read the Alembic configuration and migration entry point.
 - The HTTPS edge accepted signed fixture traffic and rejected an invalid signature. The test trusted Caddy's runner-local CA.
 - The public edge hid receipts, approval, operations, and the console. The private API rejected unauthenticated receipt and approval requests.
 - A pending run retained one order and zero connector effects after PostgreSQL and Redis were stopped and restarted with the startup helper. Replaying the signed fixture returned the original run. A new run reached approval after recovery.
