@@ -130,3 +130,17 @@ done
 ```
 
 [Raw follow-up files and checksums](benchmarks/release/)
+
+## Mac-hosted HTTPS staging drill
+
+On December 12, 2026, an isolated Docker Compose stack on a MacBook Air handled signed synthetic payment events with stubbed connectors. The load generator ran on the same Mac and sent webhook requests through a public Tailscale Funnel HTTPS endpoint. Approval requests stayed on the private API. Counts exclude the five-second warm-up.
+
+| Trial | Duration | Offered / acknowledged per sec | Completed after drain | Load-generator drops / request failures | Ack p95 | Post-load drain |
+|---|---:|---:|---:|---:|---:|---:|
+| HTTPS baseline | 600 s | 40 / 37.398 | 22,439 | 1,551 / 10 | 2,147 ms | 24.205 s |
+| HTTPS baseline | 600 s | 20 / 19.483 | 11,690 | 298 / 12 | 2,619 ms | 0.509 s |
+| HTTPS worker restart | 120 s | 10 / 10.000 | 1,200 | 0 / 0 | 769 ms | 0.196 s |
+
+The restart drill stopped the Celery worker while the API continued receiving webhooks. The outbox held 3 rows when the stop was requested and 121 before the worker started again, about 10 seconds later. The sampled peak was 180 rows. All 1,200 measured deliveries finished, with zero missing or duplicate orders and zero outbox rows remaining. Automated completion p95 was 14.48 seconds during the restart drill. Post-load drain measures time from the end of offered traffic to the final measured completion.
+
+Both longer HTTPS baselines fell short of their offered rates. Every acknowledged workflow completed and reconciled to one order in both runs. The results establish recovery at 10 deliveries/sec for the two-minute drill on this setup. [Terminal-derived aggregate evidence](benchmarks/release/mac-https-staging-summary.json).
