@@ -72,7 +72,16 @@ function simulate(run: Run, action: Action): Run {
       }
     case 'rate-limit':
       return run.stage === 3 && run.decision === 'approved' && !run.rateLimited
-        ? { ...run, rateLimited: true }
+        ? {
+            ...run,
+            rateLimited: true,
+            timeline: [
+              ...run.timeline,
+              'HubSpot attempt 1 hit a temporary rate limit (HTTP 429).',
+              'IntegrateX scheduled a retry.',
+              `HubSpot attempt 2 succeeded. Recorded ${paymentId(run)}.`,
+            ],
+          }
         : run
     case 'resend':
       if (run.stage !== 3 || run.duplicate) return run
@@ -88,10 +97,7 @@ function simulate(run: Run, action: Action): Run {
         stage: receiptStep,
         timeline: run.decision === 'rejected' ? run.timeline : [
           ...run.timeline,
-          ...(run.rateLimited ? ['HubSpot attempt 1 hit a temporary rate limit (HTTP 429).', 'IntegrateX scheduled a retry.'] : []),
-          run.rateLimited
-            ? `HubSpot attempt 2 succeeded. Recorded ${paymentId(run)}.`
-            : `HubSpot updated. Recorded ${paymentId(run)}.`,
+          ...(run.rateLimited ? [] : [`HubSpot updated. Recorded ${paymentId(run)}.`]),
           'One Slack notification sent.',
         ],
       }
@@ -100,8 +106,8 @@ function simulate(run: Run, action: Action): Run {
 
 function Receipt({ run }: { run: Run }) {
   const completed = run.stage === receiptStep
-  const crm = run.decision === 'rejected' ? 'Rejected · skipped' : completed ? 'Approved · updated' : run.decision === 'approved' ? 'Approved · awaiting execution' : 'Pending approval'
-  const slack = run.decision === 'rejected' ? 'Skipped' : completed ? '1 sent' : run.decision === 'pending' ? 'Waiting for approval' : 'Waiting for the HubSpot update'
+  const crm = run.decision === 'rejected' ? 'Rejected · skipped' : completed || run.rateLimited ? 'Approved · updated' : run.decision === 'approved' ? 'Approved · awaiting execution' : 'Pending approval'
+  const slack = run.decision === 'rejected' ? 'Skipped' : completed ? '1 sent' : run.decision === 'pending' ? 'Waiting for approval' : run.rateLimited ? 'Waiting for run completion' : 'Waiting for the HubSpot update'
 
   return (
     <>
@@ -109,7 +115,7 @@ function Receipt({ run }: { run: Run }) {
         <div><dt>Order</dt><dd>1 created</dd></div>
         <div><dt>HubSpot update</dt><dd>{crm}</dd></div>
         <div><dt>Slack notification</dt><dd>{slack}</dd></div>
-        {run.rateLimited && <div><dt>Retry</dt><dd>{completed ? 'Rate limited once · retry succeeded' : 'Rate-limit test selected'}</dd></div>}
+        {run.rateLimited && <div><dt>Retry</dt><dd>Rate limited once · retry succeeded</dd></div>}
         {run.duplicate && <div><dt>Duplicate delivery</dt><dd>Recognized · existing order reused</dd></div>}
       </dl>
       <details className="tour-details">
@@ -248,7 +254,13 @@ export function FactoryExperience({ onExit }: { onExit: () => void }) {
               <div className="tour-lab">
                 {run.decision === 'approved' && <div>
                   <button className="tour-secondary" aria-disabled={run.rateLimited} onClick={() => dispatch({ type: 'rate-limit' })}>Simulate a rate limit</button>
-                  <p role="status">{run.rateLimited ? 'Selected. The first HubSpot attempt will hit a rate limit, then IntegrateX will retry it.' : 'Give the first HubSpot attempt a temporary error (HTTP 429). IntegrateX will retry it.'}</p>
+                  <div className="tour-lab-feedback" role="status">
+                    {run.rateLimited ? <>
+                      <p><strong>Attempt 1:</strong> Rate limited (HTTP 429)</p>
+                      <p><strong>Attempt 2:</strong> Retry succeeded. HubSpot is updated in this sample.</p>
+                      <p>Slack is sent when you finish the run.</p>
+                    </> : <p>Give the first HubSpot attempt a temporary error (HTTP 429). IntegrateX will retry it.</p>}
+                  </div>
                 </div>}
                 <div>
                   <button className="tour-secondary" aria-disabled={run.duplicate} onClick={() => dispatch({ type: 'resend' })}>Resend this payment</button>
