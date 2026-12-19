@@ -39,8 +39,8 @@ services:
     environment:
       IX_STAGING_HOST: ${IX_STAGING_HOST:?set the staging DNS hostname}
     ports:
-      - "80:80"
-      - "443:443"
+      - "${IX_STAGING_HTTP_BIND:-80}:80"
+      - "${IX_STAGING_HTTPS_BIND:-443}:443"
     volumes:
       - ./infra/staging/Caddyfile:/etc/caddy/Caddyfile:ro
       - integratex-staging-tls:/data
