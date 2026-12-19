@@ -105,3 +105,50 @@ jobs:
       - if: failure()
         working-directory: .
         run: if [ -d /tmp/ix-ci ]; then cat /tmp/ix-ci/*.log; fi
+
+  oci-staging:
+    runs-on: ubuntu-latest
+    env:
+      IX_STAGING_HOST: localhost
+      IX_POSTGRES_PASSWORD: 9464045337e1cdb75307a01998cea77a
+      IX_STRIPE_TENANT: ix_compose_ci
+      IX_STRIPE_WEBHOOK_SECRET: whsec_oci_ci_disposable_fixture
+      IX_TOKEN_ISSUER: https://issuer.example.test
+      IX_TOKEN_AUDIENCE: ix-compose-ci
+      IX_JWKS_URL: https://issuer.example.test/.well-known/jwks.json
+      IX_CONNECTOR_MODE: stub
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify private service ports and the TLS staging gateway
+        run: |
+          compose=(docker compose --project-name ix-oci-ci --env-file /dev/null -f docker-compose.yml -f infra/oci/compose.yaml)
+          "${compose[@]}" config --format json | python -c '
+          import json
+          import sys
+
+          services = json.load(sys.stdin)["services"]
+          published = {name for name, service in services.items() if service.get("ports")}
+          assert published == {"gateway"}, published
+          for name in ("backend", "dispatcher", "worker", "migrate"):
+              env = services[name]["environment"]
+              assert env["INTEGRATEX_MODE"] == "staging"
+              assert not env["IX_LOCAL_SIGNING_KEY"]
+              assert ":integratex@" not in env["DATABASE_URL"]
+          assert services["frontend"]["build"]["args"]["VITE_RUNTIME_FAULTS"] == "false"
+          '
+          trap '"${compose[@]}" down --volumes' EXIT
+          "${compose[@]}" up --build -d --wait --wait-timeout 120
+          for attempt in {1..25}; do
+            if "${compose[@]}" exec -T gateway cat /data/caddy/pki/authorities/local/root.crt > /tmp/ix-caddy-ca.crt &&
+              curl --fail --silent --cacert /tmp/ix-caddy-ca.crt https://localhost/ready > /tmp/ix-oci-ready.json; then
+              break
+            fi
+            sleep 2
+          done
+          if ! python -c 'import json; assert json.load(open("/tmp/ix-oci-ready.json"))["status"] == "healthy"'; then
+            "${compose[@]}" logs --tail 40
+            exit 1
+          fi
+          curl --fail --silent --cacert /tmp/ix-caddy-ca.crt 'https://localhost/?runtime' -o /tmp/ix-oci-ui.html
+          grep -q '<div id="root">' /tmp/ix-oci-ui.html
+          test "$(curl --silent --cacert /tmp/ix-caddy-ca.crt --output /dev/null --write-out '%{http_code}' https://localhost/api/runtime/runs)" = 401
