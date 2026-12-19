@@ -1,0 +1,179 @@
+{
+  "date": "2026-12-12",
+  "source": "Terminal aggregate summaries, order reconciliation, and worker restart observations",
+  "environment": {
+    "host": "MacBook Air running Docker Compose",
+    "webhook_transport": "Public HTTPS via Tailscale Funnel",
+    "load_generator": "Container on the same Mac",
+    "connector_mode": "stub",
+    "worker": "Celery",
+    "fixtures": "Signed synthetic payment events",
+    "approval_requests": "Private API"
+  },
+  "trials": [
+    {
+      "scenario": "baseline",
+      "summary": {
+        "offered_per_sec": 40,
+        "duration_seconds": 600,
+        "warmup_seconds": 5,
+        "acknowledged_per_sec": 37.398,
+        "completed_per_sec_in_window": 35.147,
+        "status_counts": {
+          "202": 22439,
+          "0": 10
+        },
+        "dropped": 1551,
+        "http_errors": 10,
+        "approval_errors": 0,
+        "completed_after_drain": 22439,
+        "unfinished": 0,
+        "drain_seconds": 24.205,
+        "ack_ms": {
+          "p50": 326.39,
+          "p95": 2147.111,
+          "p99": 3975.372
+        },
+        "automated_ms": {
+          "p50": 328.23,
+          "p95": 602.664,
+          "p99": 1104.834
+        },
+        "approval_ms": {
+          "p50": 10177.058,
+          "p95": 45044.149,
+          "p99": 53688.643
+        },
+        "scheduler_lag_ms": {
+          "p50": 1.281,
+          "p95": 107.727,
+          "p99": 902.952
+        },
+        "peak_queue_depth": 16,
+        "peak_queue_age_ms": 341.935,
+        "queue_depth_growth": 1.297
+      },
+      "order_reconciliation": {
+        "passed": false,
+        "orders": {
+          "expected_orders_for_acknowledged_runs": 22439,
+          "actual_unique_orders": 22439,
+          "missing_orders": 0,
+          "duplicate_orders": 0,
+          "outbox_rows_remaining": 0
+        }
+      }
+    },
+    {
+      "scenario": "baseline",
+      "summary": {
+        "offered_per_sec": 20,
+        "duration_seconds": 600,
+        "warmup_seconds": 5,
+        "acknowledged_per_sec": 19.483,
+        "completed_per_sec_in_window": 19.47,
+        "status_counts": {
+          "202": 11690,
+          "0": 12
+        },
+        "dropped": 298,
+        "http_errors": 12,
+        "approval_errors": 0,
+        "completed_after_drain": 11690,
+        "unfinished": 0,
+        "drain_seconds": 0.509,
+        "ack_ms": {
+          "p50": 20.099,
+          "p95": 2618.779,
+          "p99": 5305.741
+        },
+        "automated_ms": {
+          "p50": 205.322,
+          "p95": 673.182,
+          "p99": 1245.279
+        },
+        "approval_ms": {
+          "p50": 130.897,
+          "p95": 6227.831,
+          "p99": 9848.436
+        },
+        "scheduler_lag_ms": {
+          "p50": 1.764,
+          "p95": 388.515,
+          "p99": 1852.441
+        },
+        "peak_queue_depth": 18,
+        "peak_queue_age_ms": 469.607,
+        "queue_depth_growth": 0.707
+      },
+      "order_reconciliation": {
+        "passed": false,
+        "orders": {
+          "expected_orders_for_acknowledged_runs": 11690,
+          "actual_unique_orders": 11690,
+          "missing_orders": 0,
+          "duplicate_orders": 0,
+          "outbox_rows_remaining": 0
+        }
+      }
+    },
+    {
+      "scenario": "worker_restart",
+      "summary": {
+        "offered_per_sec": 10,
+        "duration_seconds": 120,
+        "warmup_seconds": 5,
+        "acknowledged_per_sec": 10.0,
+        "completed_per_sec_in_window": 9.975,
+        "status_counts": {
+          "202": 1200
+        },
+        "dropped": 0,
+        "http_errors": 0,
+        "approval_errors": 0,
+        "completed_after_drain": 1200,
+        "unfinished": 0,
+        "drain_seconds": 0.196,
+        "ack_ms": {
+          "p50": 17.021,
+          "p95": 769.451,
+          "p99": 1424.308
+        },
+        "automated_ms": {
+          "p50": 194.738,
+          "p95": 14481.907,
+          "p99": 16879.195
+        },
+        "approval_ms": {
+          "p50": 115.063,
+          "p95": 2136.711,
+          "p99": 2331.686
+        },
+        "scheduler_lag_ms": {
+          "p50": 1.859,
+          "p95": 9.911,
+          "p99": 270.943
+        },
+        "peak_queue_depth": 180,
+        "peak_queue_age_ms": 15151.339,
+        "queue_depth_growth": -0.467
+      },
+      "order_reconciliation": {
+        "passed": true,
+        "orders": {
+          "expected_orders_for_acknowledged_runs": 1200,
+          "actual_unique_orders": 1200,
+          "missing_orders": 0,
+          "duplicate_orders": 0,
+          "outbox_rows_remaining": 0
+        }
+      },
+      "worker_restart": {
+        "stop_requested_utc": "2026-12-12T11:49:06Z",
+        "outbox_rows_at_stop": 3,
+        "outbox_rows_before_start": 121,
+        "start_returned_utc": "2026-12-12T11:49:16Z"
+      }
+    }
+  ]
+}
