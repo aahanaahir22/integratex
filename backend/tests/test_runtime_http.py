@@ -225,3 +225,44 @@ def test_worker_loss_recovers_or_pauses_an_interrupted_external_write(client, pr
     if status == "review":
         assert result["attempts"][-1]["detail"] == "provider_outcome_unverified"
         assert client.post(f"{BASE}/runs/{run_id}/replay", headers=auth()).status_code == 409
+
+
+
+def test_three_automated_qa_identities(client):
+    """Three fixture subjects, never independent pilot participants or live users."""
+    import jwt
+
+    cfg = settings()
+    assert cfg.mode == "local" and cfg.connector_mode == "stub"
+    assert cfg.local_signing_key
+
+    def identity(subject, role, tenant):
+        claims = {"iss": cfg.issuer, "aud": cfg.audience, "sub": f"qa-{subject}-{uuid4().hex}",
+                  "org_id": tenant, "role": role, "exp": int(time.time()) + 300}
+        return {"Authorization": "Bearer " + jwt.encode(claims, cfg.local_signing_key, algorithm="HS256")}
+
+    approver = identity("approver", "admin", cfg.stripe_tenant)
+    observer = identity("operator", "operator", cfg.stripe_tenant)
+    outsider = identity("other-tenant", "admin", "qa-isolated-" + uuid4().hex)
+    assert len({approver["Authorization"], observer["Authorization"], outsider["Authorization"]}) == 3
+
+    payment = uuid4().hex
+    response = post(client, payment)
+    assert response.status_code == 202
+    run_id = response.json()["runId"]
+    pending = waiting(client, run_id)
+    assert pending["approval"]["status"] == "pending"
+    assert applied(run_id) == set()
+    assert decide(client, run_id, "approved", observer).status_code == 403
+    assert client.get(f"{BASE}/runs/{run_id}", headers=outsider).status_code == 404
+    assert decide(client, run_id, "approved", outsider).status_code == 404
+    assert applied(run_id) == set()
+    assert decide(client, run_id, "approved", approver).status_code == 200
+    completed = waiting(client, run_id, "completed")
+    assert applied(run_id) == {"crm", "slack"}
+    replay = post(client, payment)
+    assert replay.status_code == 200 and replay.json() == {"status": "duplicate", "runId": run_id}
+    assert [e["kind"] for e in completed["events"]].count("approval_decided") == 1
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(Order).where(Order.run_id == run_id)) == 1
+        assert db.scalar(select(func.count()).select_from(StubEffect).where(StubEffect.run_id == run_id)) == 2
