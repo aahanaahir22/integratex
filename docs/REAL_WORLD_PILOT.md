@@ -4,7 +4,11 @@
 
 The [provider-sandbox Actions run](https://github.com/aahanaahir22/integratex/actions/runs/46381907893/job/141722787872) was rechecked using the GitHub Actions job record and job log. The provider-sandbox job concluded **success**; the test step verifying the sandbox payment, approval, provider readbacks and Stripe resend also concluded success. The log confirms the signed provider access preflight, one order in pending approval with no downstream effects, and approved HubSpot value and matching Slack message. The [staging verification report](STAGING_VERIFICATION.md) additionally records the December 1 Mac staging HTTPS test with app restart and provider redelivery.
 
-These are real integrations with **test providers**, not live payments or organic customer usage. No fresh provider event or additional external user was observed in this recheck. No payment, contact or channel records were changed.
+## Fresh sandbox verification (22 December 2026)
+
+A new [provider-sandbox job](https://github.com/aahanaahir22/integratex/actions/runs/51053625831/job/157631752262) on the previously approved `codex/integratex-staging-verification` branch at commit `8150aae` concluded **success**. The preflight, one-order approval pause, HubSpot test-value and matching Slack test-message readbacks all appear in its logs. The successful test step also checks an exact signed Stripe resend, the original run ID and unchanged provider readbacks/receipt after redelivery. This proves a fresh test-provider run on the staging revision, not the newest main revision. The [attempt on main](https://github.com/aahanaahir22/integratex/actions/runs/51053429700) was rejected by the provider environment's branch protection; no environment protection or credentials were changed.
+
+These are real integrations with **test providers**, not live payments or organic customer usage. Only the preconfigured dedicated test resources were exercised; no independent external user was observed.
 
 ## Free independent pilot
 
@@ -22,4 +26,4 @@ The [aggregate tool](../scripts/summarize_pilot.py) enforces a strict private JS
 python scripts/summarize_pilot.py /path/to/private-pilot.jsonl --output /tmp/pilot-aggregate.json
 ```
 
-Status: historical provider verification rechecked; **zero new independent pilot sessions observed**, not a claim of production adoption. A new provider run requires an available sandbox and the existing scoped credentials.
+Status: historical provider verification rechecked and fresh approved-branch provider job succeeded; **zero new independent pilot sessions observed**, not a claim of production adoption. Future provider runs require an available sandbox and existing scoped credentials.
