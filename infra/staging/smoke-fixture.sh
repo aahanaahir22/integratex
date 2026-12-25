@@ -3,6 +3,9 @@
 set -euo pipefail
 
 export IX_STAGING_PROJECT="ix-stage-fixture-${GITHUB_RUN_ID:?run in a disposable CI job}"
+# Reserve the standard web ports for the CI host.
+export IX_STAGING_HTTP_BIND=127.0.0.1:18081
+export IX_STAGING_HTTPS_BIND=127.0.0.1:18443
 compose=(docker compose --project-name "$IX_STAGING_PROJECT" --env-file /dev/null
   -f docker-compose.yml -f docker-compose.staging.yml)
 scratch="$(mktemp -d)"
@@ -17,7 +20,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Reproduce the permissions of a checkout made under umask 077.
+chmod -R go-rwx backend/app backend/migrations backend/scripts backend/alembic.ini
 bash infra/staging/start.sh /dev/null
+"${compose[@]}" exec -T backend sh -ec '
+  test "$(id -u)" = 10001
+  test -r /app/alembic.ini
+  test -r /app/migrations/env.py
+'
 
 for attempt in {1..20}; do
   if "${compose[@]}" exec -T stripe-ingress cat /data/caddy/pki/authorities/local/root.crt > "$scratch/ca.pem" 2>/dev/null; then
@@ -27,7 +37,8 @@ for attempt in {1..20}; do
 done
 edge=(curl --silent --show-error --max-time 10 --cacert "$scratch/ca.pem")
 private=(curl --silent --show-error --max-time 10)
-webhook=https://localhost/api/runtime/webhooks/stripe
+edge_origin=https://localhost:18443
+webhook="$edge_origin/api/runtime/webhooks/stripe"
 api=http://127.0.0.1:8000/api/runtime
 
 expect_http() {
@@ -84,13 +95,13 @@ wait_for_approval() {
 wait_ready
 expect_http 400 "${edge[@]}" --header 'Stripe-Signature: invalid' --data-binary '{}' "$webhook"
 jq -e '.detail == "Invalid Stripe event or signature"' "$scratch/body.json" >/dev/null
-expect_http 404 "${edge[@]}" 'https://localhost/ready'
-expect_http 404 "${edge[@]}" 'https://localhost/api/runtime/operations'
-expect_http 404 "${edge[@]}" 'https://localhost/?runtime'
+expect_http 404 "${edge[@]}" "$edge_origin/ready"
+expect_http 404 "${edge[@]}" "$edge_origin/api/runtime/operations"
+expect_http 404 "${edge[@]}" "$edge_origin/?runtime"
 submit_fixture 202 staging_first
 first_run=$(jq -er 'select(.status == "accepted").runId' "$scratch/body.json")
-expect_http 404 "${edge[@]}" "https://localhost/api/runtime/runs/$first_run"
-expect_http 404 "${edge[@]}" -X POST "https://localhost/api/runtime/runs/$first_run/decision/approved"
+expect_http 404 "${edge[@]}" "$edge_origin/api/runtime/runs/$first_run"
+expect_http 404 "${edge[@]}" -X POST "$edge_origin/api/runtime/runs/$first_run/decision/approved"
 expect_http 401 "${private[@]}" "$api/runs/$first_run"
 expect_http 401 "${private[@]}" -X POST "$api/runs/$first_run/decision/approved"
 wait_for_approval "$first_run"
@@ -148,7 +159,7 @@ jq -e --arg run "$first_run" '. == {status: "duplicate", runId: $run}' "$scratch
 cat >> "${GITHUB_STEP_SUMMARY}" <<'SUMMARY'
 ## Staging profile verification on a disposable runner
 
-- PostgreSQL migrations and worker / dispatcher readiness passed.
+- PostgreSQL migrations and worker / dispatcher readiness passed after building from owner-only backend source. The non-root API user could read the Alembic configuration and migration entry point.
 - The HTTPS edge accepted signed fixture traffic and rejected an invalid signature. The test trusted Caddy's runner-local CA.
 - The public edge hid receipts, approval, operations, and the console. The private API rejected unauthenticated receipt and approval requests.
 - A pending run retained one order and zero connector effects after PostgreSQL and Redis were stopped and restarted with the startup helper. Replaying the signed fixture returned the original run. A new run reached approval after recovery.
