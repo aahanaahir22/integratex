@@ -1,6 +1,8 @@
 # IntegrateX
 
-A payment workflow that keeps one order per Stripe payment, waits for approval before updating the CRM, and records what happened.
+**Reliable payment-to-CRM orchestration** · Python, FastAPI, PostgreSQL, Redis and Celery.
+
+A Stripe payment enters a durable workflow that creates exactly one order per payment, requires approval before updating HubSpot, and records retries and downstream effects in an inspectable receipt.
 
 [![Live Demo](https://img.shields.io/badge/LIVE_DEMO-ENTER_INTEGRATEX-9d7bff?style=for-the-badge)](https://aahanaahir22.github.io/integratex/)
 [![IntegrateX CI](https://github.com/aahanaahir22/integratex/actions/workflows/ci.yml/badge.svg)](https://github.com/aahanaahir22/integratex/actions/workflows/ci.yml)
@@ -10,6 +12,17 @@ A payment workflow that keeps one order per Stripe payment, waits for approval b
 [Live demo](https://aahanaahir22.github.io/integratex/) · [90-second walkthrough](docs/RECRUITER_DEMO.md) · [Architecture](docs/ARCHITECTURE.md) · [Benchmark](docs/SCALING.md) · [Raw data](docs/benchmarks/scaling/) · [Mac sandbox receipt](docs/STAGING_VERIFICATION.md#mac-staging-provider-receipt)
 
 Follow one simulated Stripe payment through order creation and a CRM approval. Try a rate limit or resend the payment, then see the result in the receipt. Operators using the managed runtime can inspect the approval, retries, and provider effects for a persisted run.
+
+## Evidence at a glance
+
+| Result | Test context |
+|---|---|
+| **24,000/24,000 workflows completed** | 600-second local run at 40 signed fixture requests/sec; zero HTTP errors or scheduled drops, completion after drain. [Scaling report](docs/SCALING.md) |
+| **10,800 → 1,800 targeted primary-key reads** | Matched 40 events/sec local comparison, including warm-up. [Query evidence](docs/SCALING.md#matched-query-and-cpu-evidence) |
+| **100 orders from 1,000 deliveries** | Optimized local reliability rerun, 100 test payments. [Reliability evidence](docs/SCALING.md#reliability-rerun) |
+| **Provider sandbox readback** | One Stripe test payment, one order, one HubSpot update and one Slack notification after redelivery. [Sandbox receipt](docs/STAGING_VERIFICATION.md#provider-receipt) |
+
+The throughput findings are single-host measurements using controlled connector stubs, not production traffic. The provider sandbox is a separate integration check.
 
 ## Flagship workflow
 
