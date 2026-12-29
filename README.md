@@ -24,6 +24,8 @@ Follow one simulated Stripe payment through order creation and a CRM approval. T
 
 The throughput findings are single-host measurements using controlled connector stubs, not production traffic. The provider sandbox is a separate integration check.
 
+**Verify archived evidence offline:** run `python backend/scripts/verify_benchmark_evidence.py` from the repository root. It verifies the published compressed archive checksum, reconciles 24,000 measured request/run records and latency percentiles, checks recorded duplicate-delivery, approval and effect totals, and sums the matched SQL counts. No Docker, database, provider credentials or network required. This checks the committed artifacts and is not a fresh runtime benchmark.
+
 ## Flagship workflow
 
 1. FastAPI verifies and normalizes a Stripe test PaymentIntent success event.
